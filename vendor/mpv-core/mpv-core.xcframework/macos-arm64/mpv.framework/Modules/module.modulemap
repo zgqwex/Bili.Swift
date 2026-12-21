@@ -1,0 +1,5 @@
+framework module mpv {
+  umbrella header "mpv/mpv.h"
+  export *
+  module * { export * }
+}

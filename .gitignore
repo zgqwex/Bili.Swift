@@ -1,0 +1,32 @@
+# macOS, Xcode and SwiftPM local state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+/.build/
+/.swiftpm/
+/DerivedData/
+/build/
+/dist/
+*.xcresult/
+*.xcarchive/
+
+# Local tooling and credentials
+/.mimocode/
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.pem
+*.key
+*.mobileprovision
+*.provisionprofile
+
+# Reference clones and download caches. Only the macOS runtime is embedded.
+/reference/
+/vendor/*
+!/vendor/mpv-core/
+/vendor/mpv-core/*
+!/vendor/mpv-core/mpv-core.xcframework/
+/vendor/mpv-core/mpv-core.xcframework/*
+!/vendor/mpv-core/mpv-core.xcframework/macos-arm64/

@@ -1,0 +1,10 @@
+Bili.Copilot artwork © Richasy and the Bili.Copilot contributors
+https://github.com/Richasy/Bili.Copilot/tree/896a06290ba440cb17776d292dff119bbd3383d6
+Upstream license included in BiliCopilot-LICENSE.txt (GNU GPL v3).
+
+The Bili.Swift macOS port uses docs/public/logo-big.png as the source for
+AppIcon.icns. It was proportionally resized and centered on transparent
+square canvases on 2026-12-21. The in-app mark is an unmodified copy of
+src/Desktop/BiliCopilot.UI/Assets/Logo/Square44x44Logo.altform-unplated_targetsize-256.png.
+The source artwork is in Artwork/BiliCopilot.png and the conversion tool is
+scripts/make-icon.swift in this project.

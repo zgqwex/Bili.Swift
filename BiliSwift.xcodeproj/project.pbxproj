@@ -1,0 +1,645 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B11100000000000000000042 /* libBiliPlayer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B11100000000000000000013 /* libBiliPlayer.a */; };
+		B11100000000000000000024 /* libBiliKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B1110000000000000000000C /* libBiliKit.a */; };
+		B11100000000000000000032 /* libBiliKit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B1110000000000000000000C /* libBiliKit.a */; };
+		B11100000000000000000033 /* libBiliPlayer.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B11100000000000000000013 /* libBiliPlayer.a */; };
+		B11100000000000000000045 /* libBiliDanmaku.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B1110000000000000000001A /* libBiliDanmaku.a */; };
+		B11100000000000000000034 /* libBiliDanmaku.a in Frameworks */ = {isa = PBXBuildFile; fileRef = B1110000000000000000001A /* libBiliDanmaku.a */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B11100000000000000000044 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000007;
+			remoteInfo = BiliPlayer;
+		};
+		B11100000000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000006;
+			remoteInfo = BiliKit;
+		};
+		B1110000000000000000002C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000006;
+			remoteInfo = BiliKit;
+		};
+		B1110000000000000000002E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000007;
+			remoteInfo = BiliPlayer;
+		};
+		B11100000000000000000046 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000008;
+			remoteInfo = BiliDanmaku;
+		};
+		B11100000000000000000030 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B11100000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B11100000000000000000008;
+			remoteInfo = BiliDanmaku;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		B11100000000000000000005 /* vendor/mpv-core/mpv-core.xcframework/macos-arm64/mpv.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; path = "vendor/mpv-core/mpv-core.xcframework/macos-arm64/mpv.framework"; sourceTree = "<group>"; };
+		B1110000000000000000000C /* libBiliKit.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libBiliKit.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		B11100000000000000000013 /* libBiliPlayer.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libBiliPlayer.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1110000000000000000001A /* libBiliDanmaku.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libBiliDanmaku.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		B11100000000000000000021 /* BiliKitTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BiliKitTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1110000000000000000002B /* BiliSwift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BiliSwift.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1110000000000000000003E /* Sources/CLibmpv */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Sources/CLibmpv; sourceTree = "<group>"; };
+		B1110000000000000000003F /* Package.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Package.swift; sourceTree = "<group>"; };
+		B11100000000000000000040 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B1110000000000000000000B /* Sources/BiliKit */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources/BiliKit;
+			sourceTree = "<group>";
+		};
+		B11100000000000000000012 /* Sources/BiliPlayer */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources/BiliPlayer;
+			sourceTree = "<group>";
+		};
+		B11100000000000000000019 /* Sources/BiliDanmaku */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources/BiliDanmaku;
+			sourceTree = "<group>";
+		};
+		B11100000000000000000020 /* Tests/BiliKitTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests/BiliKitTests;
+			sourceTree = "<group>";
+		};
+		B1110000000000000000002A /* Sources/BiliApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources/BiliApp;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B1110000000000000000000E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000015 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1110000000000000000001C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000026 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B11100000000000000000024 /* libBiliKit.a in Frameworks */,
+				B11100000000000000000042 /* libBiliPlayer.a in Frameworks */,
+				B11100000000000000000045 /* libBiliDanmaku.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000037 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B11100000000000000000032 /* libBiliKit.a in Frameworks */,
+				B11100000000000000000033 /* libBiliPlayer.a in Frameworks */,
+				B11100000000000000000034 /* libBiliDanmaku.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B1110000000000000000003D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B1110000000000000000000C /* libBiliKit.a */,
+				B11100000000000000000013 /* libBiliPlayer.a */,
+				B1110000000000000000001A /* libBiliDanmaku.a */,
+				B11100000000000000000021 /* BiliKitTests.xctest */,
+				B1110000000000000000002B /* BiliSwift.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		B11100000000000000000041 /* BiliSwift */ = {
+			isa = PBXGroup;
+			children = (
+				B1110000000000000000002A /* Sources/BiliApp */,
+				B1110000000000000000000B /* Sources/BiliKit */,
+				B11100000000000000000012 /* Sources/BiliPlayer */,
+				B11100000000000000000019 /* Sources/BiliDanmaku */,
+				B11100000000000000000020 /* Tests/BiliKitTests */,
+				B1110000000000000000003E /* Sources/CLibmpv */,
+				B11100000000000000000005 /* vendor/mpv-core/mpv-core.xcframework/macos-arm64/mpv.framework */,
+				B1110000000000000000003F /* Package.swift */,
+				B11100000000000000000040 /* README.md */,
+				B1110000000000000000003D /* Products */,
+			);
+			name = BiliSwift;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B11100000000000000000006 /* BiliKit */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B11100000000000000000011 /* Build configuration list for PBXNativeTarget "BiliKit" */;
+			buildPhases = (
+				B1110000000000000000000D /* Sources */,
+				B1110000000000000000000E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B1110000000000000000000B /* Sources/BiliKit */,
+			);
+			name = BiliKit;
+			productName = BiliKit;
+			productReference = B1110000000000000000000C /* libBiliKit.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		B11100000000000000000007 /* BiliPlayer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B11100000000000000000018 /* Build configuration list for PBXNativeTarget "BiliPlayer" */;
+			buildPhases = (
+				B11100000000000000000014 /* Sources */,
+				B11100000000000000000015 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B11100000000000000000012 /* Sources/BiliPlayer */,
+			);
+			name = BiliPlayer;
+			productName = BiliPlayer;
+			productReference = B11100000000000000000013 /* libBiliPlayer.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		B11100000000000000000008 /* BiliDanmaku */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1110000000000000000001F /* Build configuration list for PBXNativeTarget "BiliDanmaku" */;
+			buildPhases = (
+				B1110000000000000000001B /* Sources */,
+				B1110000000000000000001C /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B11100000000000000000019 /* Sources/BiliDanmaku */,
+			);
+			name = BiliDanmaku;
+			productName = BiliDanmaku;
+			productReference = B1110000000000000000001A /* libBiliDanmaku.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		B11100000000000000000009 /* BiliKitTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B11100000000000000000029 /* Build configuration list for PBXNativeTarget "BiliKitTests" */;
+			buildPhases = (
+				B11100000000000000000025 /* Sources */,
+				B11100000000000000000026 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B11100000000000000000023 /* PBXTargetDependency */,
+				B11100000000000000000043 /* PBXTargetDependency */,
+				B11100000000000000000047 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B11100000000000000000020 /* Tests/BiliKitTests */,
+			);
+			name = BiliKitTests;
+			productName = BiliKitTests;
+			productReference = B11100000000000000000021 /* BiliKitTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		B1110000000000000000000A /* BiliSwift */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1110000000000000000003C /* Build configuration list for PBXNativeTarget "BiliSwift" */;
+			buildPhases = (
+				B11100000000000000000036 /* Sources */,
+				B11100000000000000000037 /* Frameworks */,
+				B11100000000000000000038 /* Resources */,
+				B11100000000000000000039 /* Embed mpv for macOS */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B1110000000000000000002D /* PBXTargetDependency */,
+				B1110000000000000000002F /* PBXTargetDependency */,
+				B11100000000000000000031 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B1110000000000000000002A /* Sources/BiliApp */,
+			);
+			name = BiliSwift;
+			productName = BiliSwift;
+			productReference = B1110000000000000000002B /* BiliSwift.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B11100000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = B11100000000000000000004 /* Build configuration list for PBXProject "BiliSwift" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = B11100000000000000000041 /* BiliSwift */;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B1110000000000000000003D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B1110000000000000000000A /* BiliSwift */,
+				B11100000000000000000006 /* BiliKit */,
+				B11100000000000000000007 /* BiliPlayer */,
+				B11100000000000000000008 /* BiliDanmaku */,
+				B11100000000000000000009 /* BiliKitTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		B11100000000000000000038 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B11100000000000000000039 /* Embed mpv for macOS */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/scripts/embed-mpv.sh",
+				"$(SRCROOT)/vendor/mpv-core/mpv-core.xcframework/macos-arm64/mpv.framework",
+			);
+			name = "Embed mpv for macOS";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/mpv.framework",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "/bin/bash \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_INPUT_FILE_1\" \"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		B1110000000000000000000D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000014 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1110000000000000000001B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B11100000000000000000036 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B11100000000000000000043 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000007 /* BiliPlayer */;
+			targetProxy = B11100000000000000000044 /* PBXContainerItemProxy */;
+		};
+		B11100000000000000000023 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000006 /* BiliKit */;
+			targetProxy = B11100000000000000000022 /* PBXContainerItemProxy */;
+		};
+		B1110000000000000000002D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000006 /* BiliKit */;
+			targetProxy = B1110000000000000000002C /* PBXContainerItemProxy */;
+		};
+		B1110000000000000000002F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000007 /* BiliPlayer */;
+			targetProxy = B1110000000000000000002E /* PBXContainerItemProxy */;
+		};
+		B11100000000000000000047 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000008 /* BiliDanmaku */;
+			targetProxy = B11100000000000000000046 /* PBXContainerItemProxy */;
+		};
+		B11100000000000000000031 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B11100000000000000000008 /* BiliDanmaku */;
+			targetProxy = B11100000000000000000030 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		B11100000000000000000002 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Sources/CLibmpv/include";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B11100000000000000000003 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_INCLUDE_PATHS = "$(inherited) $(SRCROOT)/Sources/CLibmpv/include";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B1110000000000000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Debug;
+		};
+		B11100000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Release;
+		};
+		B11100000000000000000016 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Debug;
+		};
+		B11100000000000000000017 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Release;
+		};
+		B1110000000000000000001D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Debug;
+		};
+		B1110000000000000000001E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DEFINES_MODULE = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+			};
+			name = Release;
+		};
+		B11100000000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.develop.BiliKitTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		B11100000000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = local.develop.BiliKitTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		B1110000000000000000003A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 13;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "BiliSwift-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "哔哩助理";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.2.11;
+				PRODUCT_BUNDLE_IDENTIFIER = local.develop.BiliSwift;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		B1110000000000000000003B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CURRENT_PROJECT_VERSION = 13;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "BiliSwift-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "哔哩助理";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.2.11;
+				PRODUCT_BUNDLE_IDENTIFIER = local.develop.BiliSwift;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B11100000000000000000004 /* Build configuration list for PBXProject "BiliSwift" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B11100000000000000000002 /* Debug */,
+				B11100000000000000000003 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B11100000000000000000011 /* Build configuration list for PBXNativeTarget "BiliKit" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1110000000000000000000F /* Debug */,
+				B11100000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B11100000000000000000018 /* Build configuration list for PBXNativeTarget "BiliPlayer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B11100000000000000000016 /* Debug */,
+				B11100000000000000000017 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1110000000000000000001F /* Build configuration list for PBXNativeTarget "BiliDanmaku" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1110000000000000000001D /* Debug */,
+				B1110000000000000000001E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B11100000000000000000029 /* Build configuration list for PBXNativeTarget "BiliKitTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B11100000000000000000027 /* Debug */,
+				B11100000000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1110000000000000000003C /* Build configuration list for PBXNativeTarget "BiliSwift" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1110000000000000000003A /* Debug */,
+				B1110000000000000000003B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B11100000000000000000001 /* Project object */;
+}

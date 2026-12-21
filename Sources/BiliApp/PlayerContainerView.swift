@@ -1,0 +1,509 @@
+import BiliDanmaku
+import BiliKit
+import BiliPlayer
+import SwiftUI
+
+/// 播放器容器：画面 + 弹幕覆盖 + 底部控制条（Fluent 风格）
+struct PlayerContainerView: View {
+    @ObservedObject var model: DetailModel
+    @AppStorage(Preferences.volume) private var volume = 100.0
+
+    var body: some View {
+        surface(model.player.engine)
+            .id(ObjectIdentifier(model.player))
+            .onChange(of: volume) { _, value in model.applyVolumePreference(value) }
+    }
+
+    private func surface<E: PlaybackEngine>(_ engine: E) -> AnyView {
+        AnyView(PlaybackSurface(engine: engine, model: model))
+    }
+}
+
+private struct PlaybackSurface<E: PlaybackEngine>: View {
+    @EnvironmentObject private var app: AppModel
+    @State private var controlsVisible = true
+    @State private var pointerInControls = false
+    @State private var sliderActive = false
+    @State private var hideControls: Task<Void, Never>?
+    @ObservedObject var engine: E
+    @ObservedObject var model: DetailModel
+    @AppStorage(Preferences.area) private var area = 1.0
+    @AppStorage(Preferences.nextPart) private var nextPart = false
+
+    private var ready: Bool {
+        !model.loadingStream && engine.isFileLoaded && engine.lastError == nil && model.errorMessage == nil
+    }
+
+    private var showControls: Bool {
+        ready && (!app.videoFullScreen || controlsVisible || model.volumeHint != nil || engine.isPaused || engine.isFinished)
+    }
+
+    private func revealControls() {
+        hideControls?.cancel()
+        controlsVisible = true
+        guard app.videoFullScreen, !pointerInControls, !sliderActive, !engine.isPaused else { return }
+        hideControls = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(2400))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.18)) { controlsVisible = false }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            MPVPlayerSurface(session: model.player)
+            if ready {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture(count: 2) { app.toggleVideoFullScreen(in: model.player.videoView.window) }
+            }
+            if model.isDanmakuVisible && !engine.isFinished {
+                GeometryReader { proxy in
+                    DanmakuSurface(view: model.danmakuView)
+                        .frame(height: max(0, proxy.size.height - 80) * min(1, max(0.25, area)))
+                        .onChange(of: ready && !engine.isBuffering && engine.timePos > 0, initial: true) { _, active in
+                            if active { model.danmakuView.start() } else { model.danmakuView.stop() }
+                        }
+                        .onDisappear { model.danmakuView.stop() }
+                }
+                .allowsHitTesting(false)
+            }
+            if model.loadingStream {
+                Color.black
+                VStack(spacing: 10) {
+                    ProgressView().controlSize(.regular)
+                    Text(model.loadingHint.isEmpty ? (model.playInfo == nil ? "正在获取视频…" : "正在缓冲…") : model.loadingHint)
+                        .font(.callout).foregroundStyle(.white.opacity(0.85))
+                }
+                .environment(\.colorScheme, .dark)
+            } else if let error = model.errorMessage ?? engine.lastError {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle").font(.title)
+                    Text(error).lineLimit(3)
+                    HStack {
+                        Button("重试") { Task { await model.retry() } }
+                        Link("在浏览器中打开", destination: VideoLink.url(for: model.bvid))
+                    }
+                }
+                .padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 12))
+                .foregroundStyle(.white)
+            } else if !engine.isFileLoaded || engine.isBuffering && !engine.isPaused {
+                ProgressView().environment(\.colorScheme, .dark)
+            }
+            VStack {
+                Spacer()
+                // Keep popovers in the window's appearance. Only sliders over video need dark styling.
+                PlayerControlsView(engine: engine, model: model, sliderActive: $sliderActive)
+                    .onHover { inside in
+                        pointerInControls = inside
+                        revealControls()
+                    }
+            }
+            .opacity(showControls ? 1 : 0)
+            .allowsHitTesting(showControls)
+            .accessibilityHidden(!showControls)
+            if app.videoFullScreen {
+                Button("退出视频全屏") { app.exitVideoFullScreen() }
+                    .keyboardShortcut(.cancelAction)
+                    .frame(width: 0, height: 0).clipped().opacity(0)
+            }
+        }
+        .clipped()
+        .onContinuousHover { phase in
+            if app.videoFullScreen, case .active = phase { revealControls() }
+        }
+        .onChange(of: app.videoFullScreen, initial: true) { _, _ in
+            pointerInControls = false
+            revealControls()
+        }
+        .onChange(of: sliderActive) { _, _ in revealControls() }
+        .onChange(of: engine.isPaused) { _, _ in revealControls() }
+        .onDisappear { hideControls?.cancel() }
+        .onChange(of: engine.isFinished) { _, finished in
+            if finished && nextPart { Task { await model.playNextPartIfNeeded() } }
+        }
+    }
+}
+
+private struct PlayerControlsView<E: PlaybackEngine>: View {
+    @EnvironmentObject private var app: AppModel
+    @ObservedObject var engine: E
+    @ObservedObject var model: DetailModel
+
+    @Binding var sliderActive: Bool
+    @AppStorage("BiliSwift.dmOpacity") private var dmOpacity = 0.9
+    @AppStorage("BiliSwift.dmScale") private var dmScale = 1.0
+    @State private var showOptions = false
+    @State private var showVolume = false
+
+    var body: some View {
+        VStack(spacing: 8) {
+            // 进度条
+            HStack(spacing: 10) {
+                Text(timeText(engine.timePos))
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .fixedSize().frame(minWidth: 44, alignment: .leading)
+
+                if !model.chapters.isEmpty {
+                    PlayerChapterButton(model: model)
+                }
+                PlayerSlider(kind: .position, value: engine.timePos, maximum: engine.duration,
+                             active: $sliderActive, chapters: model.chapters, apply: engine.seek(to:))
+                    .environment(\.colorScheme, .dark)
+                    .id(model.currentCID)
+
+                Text(timeText(engine.duration))
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.8))
+                    .fixedSize().frame(minWidth: 44, alignment: .trailing)
+            }
+
+            // 控制行
+            HStack(spacing: 8) {
+                // 播放/暂停
+                Button {
+                    model.nowPlaying.perform(.toggle)
+                } label: {
+                    Image(systemName: engine.isPaused ? "play.fill" : "pause.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 34, height: 34)
+                        .background(.white.opacity(0.14), in: Circle())
+                }
+                .buttonStyle(.plain)
+
+                if (model.detail?.pages.count ?? 0) > 1 {
+                    controlIcon("backward.end.alt") { model.navigatePage(offset: -1) }
+                    controlIcon("forward.end.alt") { model.navigatePage(offset: 1) }
+                }
+                // 弹幕开关
+                Button {
+                    model.toggleDanmaku()
+                } label: {
+                    Text("弹")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(model.isDanmakuVisible ? .white : Color.cyan)
+                        .frame(width: 34, height: 34)
+                        .background(
+                            model.isDanmakuVisible ? Color.cyan : Color.cyan.opacity(0.18),
+                            in: Circle()
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(model.isDanmakuVisible ? "关闭弹幕" : "打开弹幕")
+
+                controlIcon("slider.horizontal.3") { showOptions.toggle() }
+                    .help("弹幕设置")
+                    .popover(isPresented: $showOptions) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("弹幕设置").font(.headline)
+                            Slider(value: $dmOpacity, in: 0.2...1) { Text("不透明度") }
+                            Slider(value: $dmScale, in: 0.6...1.5, step: 0.1) { Text("字号缩放") }
+                        }
+                        .padding().frame(width: 250)
+                    }
+                    .onChange(of: dmOpacity, initial: true) { _, v in model.danmakuView.opacity = v }
+                    .onChange(of: dmScale, initial: true) { _, v in model.danmakuView.fontScale = v }
+                Spacer(minLength: 2)
+
+                if let info = model.playInfo, !info.qualities.isEmpty {
+                    PlayerChoiceButton(name: "画质", title: model.currentQuality,
+                                       options: info.qualities.map(\.label)) { index in
+                        let id = info.qualities[index].id
+                        Task { await model.selectQuality(id) }
+                    }
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 7) {
+                        speaker
+                        volumeSlider.frame(width: 76).environment(\.colorScheme, .dark)
+                    }.fixedSize()
+                    Button { showVolume.toggle() } label: {
+                        speaker.frame(width: 30, height: 30)
+                            .background(.white.opacity(0.1), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("音量")
+                    .accessibilityValue("\(Int(volume.rounded()))%")
+                    .overlay {
+                        if let hint = model.volumeHint, !showVolume {
+                            SliderBubble(label: "\(hint)%").offset(y: -26)
+                        }
+                    }
+                    .popover(isPresented: $showVolume) {
+                        volumeSlider.frame(width: 130).padding(.top, 20).padding()
+                    }
+                }
+                PlayerChoiceButton(name: "倍速", title: String(format: "%g×", model.speed),
+                                   options: Preferences.rates.map { String(format: "%g×", $0) }) { index in
+                    model.setRate(Preferences.rates[index])
+                }
+
+                if !app.videoFullScreen {
+                    controlIcon(app.pageFullScreen ? "macwindow.on.rectangle" : "macwindow") {
+                        model.player.videoView.window?.toggleFullScreen(nil)
+                    }
+                    .help(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
+                    .accessibilityLabel(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
+                }
+                controlIcon(app.videoFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                    app.toggleVideoFullScreen(in: model.player.videoView.window)
+                }
+                .help(app.videoFullScreen ? "退出视频全屏（Esc）" : "视频全屏（双击画面）")
+                .accessibilityLabel(app.videoFullScreen ? "退出视频全屏" : "视频全屏")
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            LinearGradient(
+                colors: [.clear, .black.opacity(0.82)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
+    }
+
+    private var volume: Double {
+        if let hint = model.volumeHint { return Double(hint) }
+        return min(model.player.usesSystemPlayer ? PlaybackVolume.normalMax : PlaybackVolume.boostMax,
+                   max(0, engine.volume))
+    }
+
+    private var speaker: some View {
+        Image(systemName: volume <= 0 ? "speaker.slash" : "speaker.wave.2")
+            .font(.system(size: 12)).foregroundStyle(.white)
+            .frame(width: 16, height: 16)
+            .overlay(alignment: .topTrailing) {
+                if volume > PlaybackVolume.normalMax {
+                    Image(systemName: "plus")
+                        .font(.system(size: 7, weight: .heavy)).foregroundStyle(.black)
+                        .frame(width: 10, height: 10).background(Color.cyan, in: Circle())
+                        .offset(x: 5, y: -4).accessibilityHidden(true)
+                }
+            }
+            .help(model.player.usesSystemPlayer ? "音量（↑ ↓）" : "满格后按 ↑ 可增益至 150%，按 ↓ 降低音量")
+    }
+
+    private var volumeSlider: some View {
+        PlayerSlider(kind: .volume, value: volume, maximum: PlaybackVolume.normalMax,
+                     active: $sliderActive, showHint: model.volumeHint != nil, apply: model.changeVolume)
+    }
+
+    private func controlIcon(_ name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(width: 30, height: 30)
+                .background(.white.opacity(0.1), in: Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private func timeText(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds >= 0, seconds < Double(Int.max) else { return "00:00" }
+    let total = Int(seconds)
+    let h = total / 3600, m = (total % 3600) / 60, s = total % 60
+    return h > 0
+        ? String(format: "%d:%02d:%02d", h, m, s)
+        : String(format: "%02d:%02d", m, s)
+}
+
+private struct SliderBubble: View {
+    let label: String
+
+    var body: some View {
+        Text(label)
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9)
+            .frame(height: 20)
+            .background(.black.opacity(0.82), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.6))
+            .shadow(color: .black.opacity(0.2), radius: 3, y: 1)
+            .fixedSize()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Keep the drag value independent of the asynchronous engine clock and volume feedback.
+private struct PlayerSlider: View {
+    enum Kind { case position, volume }
+
+    let kind: Kind
+    let value: Double
+    let maximum: Double
+    @Binding var active: Bool
+    var showHint = false
+    var chapters: [VideoChapter] = []
+    let apply: (Double) -> Void
+
+    @State private var hoverX: CGFloat?
+    @State private var draft: Double?
+    @State private var moved = false
+
+    private var limit: Double { maximum.isFinite ? max(0, maximum) : 0 }
+
+    private func bounded(_ number: Double) -> Double {
+        let clamped = number.isFinite ? min(max(number, 0), limit) : 0
+        return kind == .volume ? clamped.rounded() : clamped
+    }
+
+    private var reading: Double { bounded(draft ?? value) }
+    private var label: String {
+        guard kind == .volume else { return timeText(reading) }
+        // Boost pins the thumb to the right, but the label still reports the actual gain.
+        let actual = moved ? reading : min(PlaybackVolume.boostMax, max(0, value.rounded()))
+        return "\(Int(actual))%"
+    }
+
+    var body: some View {
+        Slider(value: Binding(get: { reading }, set: change),
+               in: 0...(limit > 0 ? limit : 1), onEditingChanged: edit)
+            .controlSize(.mini)
+            .tint(Theme.accentBlue)
+            .disabled(limit == 0)
+            .accessibilityLabel(kind == .volume ? "音量" : "播放进度")
+            .accessibilityValue(label)
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point): hoverX = point.x
+                case .ended: hoverX = nil
+                }
+            }
+            .overlay {
+                if kind == .position, !chapters.isEmpty, limit > 0 {
+                    chapterOverlay.allowsHitTesting(false).accessibilityHidden(true)
+                } else if draft != nil || (kind == .volume && (hoverX != nil || showHint)) {
+                    GeometryReader { proxy in
+                        let inset = min(8, proxy.size.width / 2)
+                        let fraction = limit > 0 ? reading / limit : 0
+                        SliderBubble(label: label)
+                            .position(x: inset + (proxy.size.width - 2 * inset) * fraction,
+                                      y: proxy.size.height / 2 - (kind == .volume ? 19 : 23))
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .onDisappear {
+                if draft != nil { cancel() }
+            }
+    }
+
+    private var chapterOverlay: some View {
+        GeometryReader { proxy in
+            let inset = min(8, proxy.size.width / 2)
+            let width = max(1, proxy.size.width - inset * 2)
+            Canvas { context, size in
+                for chapter in chapters where chapter.timestamp > 0 && Double(chapter.timestamp) < limit {
+                    let x = inset + width * Double(chapter.timestamp) / limit
+                    let mark = CGRect(x: x - 1, y: size.height / 2 - 4, width: 2, height: 8)
+                    context.fill(Path(roundedRect: mark.insetBy(dx: -0.7, dy: -0.7), cornerRadius: 1.5), with: .color(.black.opacity(0.45)))
+                    context.fill(Path(roundedRect: mark, cornerRadius: 1), with: .color(.white))
+                }
+            }
+            if draft != nil || hoverX != nil {
+                let seconds = draft ?? bounded(((hoverX ?? 0) - inset) / width * limit)
+                let chapter = VideoChapter.current(in: chapters, seconds: seconds)
+                let x = inset + width * seconds / limit
+                let bubble = min(proxy.size.width, 230)
+                HStack(spacing: 7) {
+                    Text(timeText(seconds)).monospacedDigit().fixedSize()
+                    if let chapter { Text(chapter.title).lineLimit(1) }
+                }
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                .padding(.horizontal, 10).frame(height: 24)
+                .background(.black.opacity(0.84), in: Capsule())
+                .frame(width: bubble)
+                .position(x: min(proxy.size.width - bubble / 2, max(bubble / 2, x)),
+                          y: proxy.size.height / 2 - 24)
+            }
+        }
+    }
+
+    private func change(_ number: Double) {
+        let target = bounded(number)
+        if draft != nil {
+            draft = target
+            moved = true
+            if kind == .position { return }
+        }
+        // Volume is live. Single changes such as keyboard adjustments also apply directly.
+        apply(target)
+    }
+
+    private func edit(_ editing: Bool) {
+        if editing {
+            draft = bounded(value)
+            moved = false
+            active = true
+        } else {
+            if kind == .position, moved, limit > 0 { apply(reading) }
+            cancel()
+        }
+    }
+
+    private func cancel() {
+        draft = nil
+        moved = false
+        active = false
+    }
+}
+
+/// One visible capsule and one hit region. A macOS Menu adds a second bezel and indicator.
+private struct PlayerChoiceButton: View {
+    let name: String
+    let title: String
+    let options: [String]
+    let select: (Int) -> Void
+    @State private var presented = false
+    @State private var hovered = false
+
+    var body: some View {
+        Button { presented.toggle() } label: {
+            HStack(spacing: 5) {
+                Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(.white.opacity(hovered || presented ? 0.24 : 0.14), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .onHover { hovered = $0 }
+        .accessibilityLabel(name)
+        .accessibilityValue(title)
+        .popover(isPresented: $presented, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(options.indices, id: \.self) { index in
+                    Button {
+                        presented = false
+                        select(index)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark")
+                                .opacity(options[index] == title ? 1 : 0)
+                            Text(options[index])
+                            Spacer(minLength: 4)
+                        }
+                        .padding(.horizontal, 8).frame(height: 26)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.link)
+                    .tint(options[index] == title ? Theme.accentBlue : .primary)
+                }
+            }
+            .padding(6).fixedSize()
+        }
+    }
+}
