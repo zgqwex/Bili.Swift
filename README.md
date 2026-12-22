@@ -6,7 +6,7 @@
 
 我想在 Mac 上用 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，于是自己动手做了这个非官方 Mac 版。
 
-[**下载 v0.1.0**](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.0)　`macOS 14+`　`Apple Silicon`　`Intel`
+[**下载 v0.1.0（DMG）**](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.0/BiliSwift-0.1.0-macOS-universal.dmg)　`macOS 14+`　`Apple Silicon`　`Intel`
 
 <a href="#为什么要折腾这个">写在前面</a> ·
 <a href="#平台规则与版权">平台规则与版权</a> ·
@@ -61,9 +61,9 @@ Bili.Swift 是我个人维护的第三方客户端，与哔哩哔哩官方没有
 
 ## 安装
 
-1. 打开 [Releases](https://github.com/zgqwex/Bili.Swift/releases/latest)，在 **Assets** 中下载 `BiliSwift-0.1.0-macOS-universal.zip`。
-2. 解压后将 `BiliSwift.app` 拖入“应用程序”。如果已有旧版在运行，请先按 **⌘Q** 退出。
-3. 打开哔哩助理。可以先用游客模式浏览，也可以用哔哩哔哩手机客户端扫码登录。
+1. 下载并双击打开 [BiliSwift-0.1.0-macOS-universal.dmg](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.0/BiliSwift-0.1.0-macOS-universal.dmg)。如果旧版正在运行，请先按 **⌘Q** 退出。
+2. 在弹出的窗口中，将左侧的 **BiliSwift** 拖到右侧的 **Applications（应用程序）** 文件夹。
+3. 复制完成后，推出“哔哩助理”磁盘映像，从“应用程序”打开哔哩助理。可以先用游客模式浏览，也可以用哔哩哔哩手机客户端扫码登录。
 
 > [!NOTE]
 > 此版本使用临时签名，尚未经过 Apple 公证，macOS 可能会拦截首次打开。请确认下载来源，也可以按下方步骤核对安装包，或[从源码构建](#开发)。
@@ -71,10 +71,10 @@ Bili.Swift 是我个人维护的第三方客户端，与哔哩哔哩官方没有
 <details>
 <summary>核对下载文件的 SHA-256</summary>
 
-把同一 Release 中的 `.zip` 和 `.zip.sha256` 文件放在同一目录。在该目录打开终端，运行以下命令，输出 `OK` 表示文件与发布时一致。
+从 [v0.1.0 发布页](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.0)下载同名的 `.dmg.sha256` 文件，放在 DMG 所在目录。在该目录打开终端，运行以下命令，输出 `OK` 表示文件与发布时一致。
 
 ```sh
-shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.zip.sha256
+shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
 ```
 
 </details>
@@ -162,7 +162,7 @@ BILISWIFT_EPHEMERAL=1 swift test
 ./scripts/build-app.sh release
 ```
 
-部分测试会向 B 站发送网络请求。构建脚本会替换同路径的旧产物。双架构构建和隔离调试方法见[开发指南](docs/guide.md#构建与验证)。
+部分测试会向 B 站发送网络请求。构建脚本会替换同路径的旧产物。双架构构建、DMG 打包和隔离调试方法见[开发指南](docs/guide.md#构建与验证)。
 
 | 模块 | 用途 |
 | --- | --- |

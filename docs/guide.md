@@ -150,13 +150,25 @@ mpv 使用 VideoToolbox 硬解和 libmpv 内嵌渲染接口。当前框架的 ma
 
 ```sh
 xcodebuild -project BiliSwift.xcodeproj -scheme BiliSwift -destination 'platform=macOS' test
-xcodebuild -project BiliSwift.xcodeproj -scheme BiliSwift -configuration Release -destination 'generic/platform=macOS' ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
+xcodebuild -project BiliSwift.xcodeproj -scheme BiliSwift -configuration Release -destination 'generic/platform=macOS' -derivedDataPath DerivedData ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
 BILISWIFT_EPHEMERAL=1 swift test
 ```
 
 部分测试访问 B 站公开接口，需要网络，建议在隔离会话下运行。AVPlayer 测试静音播放并验证跳转和暂停。原来的 `scripts/build-app.sh release` 仍可用 SwiftPM 为当前架构重建 `dist/BiliSwift.app`，会替换该路径现有产物。直接 `swift run BiliApp` 缺少应用包内的框架，会选用系统播放器。
 
 本机已验证通用版构建、签名、浅色经典材质、视频搜索、mpv 起播与退出后续播、AVPlayer 起播与跳转，以及登录后关注动态、收藏夹、合集、稍后再看和观看历史的读取。收藏夹及历史验证了翻页，续播核对了分 P 与秒数。增删使用模拟请求验证，未改动真实账号。旧版 macOS 和 Intel 真机仍需验证。尚未用真实账号验收扫码确认和云端进度上报。
+
+### 打包拖放安装的 DMG
+
+在 macOS 上完成上面的 Xcode 双架构构建后，用 Python 3.11 或更高版本运行以下命令。首次打包时用前两行创建独立环境并安装打包工具。
+
+```sh
+python3 -m venv .build/dmg-env
+.build/dmg-env/bin/python -m pip install 'dmgbuild==2.0.0'
+.build/dmg-env/bin/python scripts/package-dmg.py DerivedData/Build/Products/Release/BiliSwift.app
+```
+
+脚本会验证签名和主程序的两种架构，保留传入的应用包和签名。在 `dist/` 下生成以应用版本号命名的 `.dmg` 和 `.dmg.sha256`，再次打包会覆盖同版本的这两个文件。发布前请在访达中双击 DMG，检查应用图标和“应用程序”快捷方式能否完整显示。安装包和校验文件一起上传到对应版本的 Release。
 
 ## 已知限制
 
