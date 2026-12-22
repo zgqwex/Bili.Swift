@@ -19,6 +19,12 @@
 
 </div>
 
+> [!IMPORTANT]
+> **有两项我还没实测**
+>
+> - **低于 macOS 27.2 的系统**　项目的最低系统版本设为 macOS 14，但我手头没有运行这些旧版本的 Mac，暂时无法确认实际兼容性。
+> - **Apple 智能（Apple Intelligence）**　AI 助手已接入系统语言模型。我还没在真机上试过用它生成视频摘要或回答问题。
+
 ## 为什么要折腾这个
 
 **因为我真的很讨厌 Electron。**
@@ -86,10 +92,10 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
 | 运行环境 | 默认播放器 | 视频与直播 |
 | --- | --- | --- |
 | Apple Silicon，macOS 27.2 及以上 | mpv | 支持 DASH 视频，直播优先使用 FLV |
-| Apple Silicon，macOS 14 至 27.1 | AVPlayer | 单段 MP4 视频、HLS 直播 |
-| Intel Mac，macOS 14 及以上 | AVPlayer | 单段 MP4 视频、HLS 直播 |
+| Apple Silicon，macOS 14 至 27.1.x（未实测） | AVPlayer | 单段 MP4 视频、HLS 直播 |
+| Intel Mac，macOS 14 及以上（未实测） | AVPlayer | 单段 MP4 视频、HLS 直播 |
 
-内置的 mpv 框架只支持第一行的环境。系统播放器可选的画质可能较少，部分片源无法播放。画质和大会员权限以 B 站实际返回的结果为准。Intel 和旧版 macOS 尚未实机验证。
+内置的 mpv 框架只支持第一行的环境。系统播放器可选的画质可能较少，部分片源无法播放。画质和大会员权限以 B 站实际返回的结果为准。
 
 ## 使用
 
@@ -111,7 +117,7 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
 
 在播放页右侧打开 **AI 助手**。登录后可以直接查看 B 站为当前分集提供的总结，无需配置额外的模型服务。
 
-需要自己总结、分析热评或提问时，在 **设置 → AI 服务** 选择 Apple 智能、Ollama，或添加 DeepSeek、Qwen、GLM、Kimi、MiMo 等服务。API 密钥保存在这台 Mac 的钥匙串中。
+需要自己总结、分析热评或提问时，在 **设置 → AI 服务** 选择 Apple 智能（**未实测**）、Ollama，或添加 DeepSeek、Qwen、GLM、Kimi、MiMo 等服务。API 密钥保存在这台 Mac 的钥匙串中。
 
 选择第三方服务后，只有主动发起生成才会发送标题、简介、可用字幕和问题。视频评价还会附上热门评论正文。发送前，请确认你有权将这些内容提供给所选服务。第三方服务可能收费。标有 **Apple 智能** 的简介摘要仅在本机处理。
 
