@@ -4,11 +4,12 @@
 
 # 哔哩助理 · Bili.Swift
 
-我想在 Mac 上用 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，于是有了这个项目。
+我想在 Mac 上用 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，于是自己动手做了这个非官方 Mac 版。
 
 [**下载 v0.1.0**](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.0)　`macOS 14+`　`Apple Silicon`　`Intel`
 
 <a href="#为什么要折腾这个">写在前面</a> ·
+<a href="#平台规则与版权">平台规则与版权</a> ·
 <a href="#安装">安装</a> ·
 <a href="#使用">使用</a> ·
 <a href="#应用截图">应用截图</a> ·
@@ -36,7 +37,7 @@
 
 也正因为跟着做了一遍，我才越发觉得，Richasy 当初想做的事比我大得多。
 
-WinUI 在我眼里是个处处掣肘的框架。Richasy 硬是用它给喜欢在电脑上看 B 站的人做出了这样一款原生客户端，还把 B 站接口、播放器等功能拆成了[其他开发者能直接拿来用的组件](https://github.com/Richasy/Bili.Copilot#开发)。
+Richasy 用 WinUI 做出了我喜欢的这款 Windows 原生客户端。更让我佩服的是，他还把 B 站接口、播放器等部分整理成了[其他开发者可以单独使用的组件](https://github.com/Richasy/Bili.Copilot#开发)。
 
 就拿弹幕来说。Mac 版换了平台，连编程语言都换了，可写到[弹幕解析](Sources/BiliDanmaku/DanmakuItem.swift)时，我们照样能翻开 [bili-kernel 里的弹幕协议](https://github.com/Richasy/bili-kernel/blob/e26f6dbd071e20d4220806fcff7bd675f3c29fc5/src/BiliKernel.Grpc/bilibili/community/service/dm/v1.proto)，弄明白一条弹幕该在第几秒、用什么颜色飘过去。
 
@@ -47,6 +48,16 @@ WinUI 在我眼里是个处处掣肘的框架。Richasy 硬是用它给喜欢在
 如果你也碰巧用得顺手，那就更好了。
 
 ![哔哩助理 macOS 版的游客首页，左侧是频道与分区，右侧是推荐视频](docs/home-macos.png)
+
+## 平台规则与版权
+
+Bili.Swift 是我个人维护的第三方客户端，与哔哩哔哩官方没有隶属关系。**能登录、能播放，不代表客户端已获 B 站授权。**
+
+[《哔哩哔哩弹幕网用户使用协议》](https://www.bilibili.com/blackboard/activity-qKrC5olzgg.html)第 1.2、1.3 条规定了服务的使用范围和方式。根据第 5.6 条第 3 项，通过软件获取平台服务、内容或数据，须事先取得 B 站明确的书面许可。请通过 [B 站官网](https://www.bilibili.com/)或官方客户端使用相关服务。
+
+我想换个顺手的播放器。至于哪些视频能看、能选哪档画质，还是按 B 站的规则来。请勿绕过登录、大会员、付费或地区限制。
+
+视频、直播、封面、字幕、弹幕和评论等内容的版权归各自的权利人。请尊重 B 站和创作者的权益，未经许可不要搬运或重新分发。碰到喜欢的视频，分享 UP 主的原投稿链接吧。朋友看完了，还能顺手点进主页，看看这位 UP 主还做过什么。
 
 ## 安装
 
@@ -102,7 +113,7 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.zip.sha256
 
 需要自己总结、分析热评或提问时，在 **设置 → AI 服务** 选择 Apple 智能、Ollama，或添加 DeepSeek、Qwen、GLM、Kimi、MiMo 等服务。API 密钥保存在这台 Mac 的钥匙串中。
 
-选择第三方服务后，只有主动发起生成才会发送标题、简介、可用字幕和问题。视频评价还会附上热门评论正文。第三方服务可能收费。标有 **Apple 智能** 的简介摘要仅在本机处理。
+选择第三方服务后，只有主动发起生成才会发送标题、简介、可用字幕和问题。视频评价还会附上热门评论正文。发送前，请确认你有权将这些内容提供给所选服务。第三方服务可能收费。标有 **Apple 智能** 的简介摘要仅在本机处理。
 
 ### 常用快捷键
 
@@ -151,7 +162,7 @@ BILISWIFT_EPHEMERAL=1 swift test
 ./scripts/build-app.sh release
 ```
 
-部分测试会访问 B 站公开接口。构建脚本会替换同路径的旧产物。双架构构建和隔离调试方法见[开发指南](docs/guide.md#构建与验证)。
+部分测试会向 B 站发送网络请求。构建脚本会替换同路径的旧产物。双架构构建和隔离调试方法见[开发指南](docs/guide.md#构建与验证)。
 
 | 模块 | 用途 |
 | --- | --- |
