@@ -38,12 +38,16 @@ final class FrameCapture: ObservableObject {
     @Published var error: String?
 
     func take(_ model: DetailModel) {
-        Task { await capture(model) }
+        take(model.player, name: model.bvid)
     }
 
-    private func capture(_ model: DetailModel) async {
+    func take(_ player: PlayerSession, name: String) {
+        Task { await capture(player, name: name) }
+    }
+
+    private func capture(_ player: PlayerSession, name: String) async {
         guard !saving else { return }
-        guard let frame = model.player.currentFrame() else {
+        guard let frame = player.currentFrame() else {
             error = "暂时没有可用的视频帧，请在画面出现后重试。"
             return
         }
@@ -53,7 +57,7 @@ final class FrameCapture: ObservableObject {
         if action != .clipboard {
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.png]
-            panel.nameFieldStringValue = "\(model.bvid)-\(Int(max(0, model.player.engine.timePos)))s.png"
+            panel.nameFieldStringValue = "\(name)-\(Int(max(0, player.engine.timePos)))s.png"
             guard await panel.begin() == .OK, let url = panel.url else { return }
             do {
                 try await Task.detached(priority: .userInitiated) {

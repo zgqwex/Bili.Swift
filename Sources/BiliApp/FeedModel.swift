@@ -8,7 +8,9 @@ final class FeedModel: ObservableObject {
     @Published private(set) var errorMessage: String?
     @Published private(set) var hasMore = false
     @Published private(set) var showingPopular = false
-    private var feed: VideoFeed?
+    private(set) var feed: VideoFeed?
+    private(set) var batchID = UUID()
+    private(set) var isRefreshing = false
     private var page = 1
     private var offset: String?
     private var seenOffsets = Set<String>()
@@ -16,6 +18,7 @@ final class FeedModel: ObservableObject {
     private var request = UUID()
 
     func open(_ source: VideoFeed) async {
+        if source == .recommended, feed == source, isLoading || page > 1 || errorMessage != nil { return }
         if source == .following, feed == source, !items.isEmpty { return }
         await load(source, refresh: true)
     }
@@ -32,13 +35,20 @@ final class FeedModel: ObservableObject {
         if source != feed {
             feed = source
             items = []
+            page = 1
             offset = nil
             hasMore = false
             showingPopular = false
         }
+        isRefreshing = refresh
         isLoading = true
         errorMessage = nil
-        defer { if request == token { isLoading = false } }
+        defer {
+            if request == token {
+                isRefreshing = false
+                isLoading = false
+            }
+        }
         let next = refresh ? 1 : page
         do {
             var usePopular = !refresh && showingPopular
@@ -47,13 +57,22 @@ final class FeedModel: ObservableObject {
                 result = try await BiliClient.shared.videos(in: usePopular ? .popular : source, page: next,
                                                            offset: refresh ? nil : offset)
             } catch {
-                guard source == .recommended, refresh, !Task.isCancelled, token == request else { throw error }
+                // Only fall back to popular on an empty home. A failed refresh keeps the current batch.
+                guard source == .recommended, refresh, items.isEmpty, !Task.isCancelled, token == request else { throw error }
                 usePopular = true
                 result = try await BiliClient.shared.videos(in: .popular)
             }
             guard token == request, !Task.isCancelled else { return }
             var seen = Set(refresh ? [] : items.map(\.id))
             let fresh = result.cards.filter { seen.insert($0.id).inserted }
+            if refresh && source == .recommended {
+                guard !fresh.isEmpty || items.isEmpty else {
+                    failedRefresh = true
+                    errorMessage = "暂时没有新的推荐，已保留原列表。"
+                    return
+                }
+                batchID = token
+            }
             items = refresh ? fresh : items + fresh
             showingPopular = usePopular
             page = next + 1
@@ -101,6 +120,7 @@ extension VideoFeed {
         switch self {
         case .recommended: ("推荐视频", "sparkles")
         case .popular: ("热门", "flame")
+        case .channel: ("视频分区", "play.rectangle")
         case .classics: ("入站必刷", "play.rectangle")
         case .following: ("关注动态", "person.2")
         case .ranking(region: 0): ("全区排行榜", "trophy")

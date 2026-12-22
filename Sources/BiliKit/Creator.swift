@@ -28,12 +28,12 @@ extension BiliClient {
                                      params: ["mid": String(mid)], referer: space.absoluteString)
     }
 
-    public func creatorVideos(mid: Int64, page: Int) async throws -> VideoResults {
+    public func creatorVideos(mid: Int64, page: Int, keyword: String = "") async throws -> VideoResults {
         guard let space = CreatorProfile.url(for: mid) else { throw BiliError.decode("缺少 UP 主编号") }
         await api.ensureBuvid()
         try Task.checkCancellation()
         let result = try await api.getJSON(CreatorUploads.self, path: "/x/space/wbi/arc/search",
-            params: ["mid": String(mid), "pn": String(max(1, page)), "ps": "30", "order": "pubdate"],
+            params: ["mid": String(mid), "pn": String(max(1, page)), "ps": "30", "order": "pubdate", "keyword": keyword],
             wbi: true, referer: space.absoluteString)
         return result.videos
     }

@@ -11,6 +11,7 @@ struct PlayerSettings: View {
     @AppStorage(Preferences.quality) private var quality = 0
     @AppStorage("BiliSwift.useSystemPlayer") private var systemPlayer = false
     @AppStorage("BiliSwift.resume") private var resume = true
+    @AppStorage("BiliSwift.continueRelated") private var continueRelated = false
     @AppStorage(Preferences.nextPart) private var nextPart = false
     @AppStorage(Preferences.hideInspector) private var hideInspector = false
     @AppStorage(Preferences.newestComments) private var newestComments = false
@@ -85,7 +86,10 @@ struct PlayerSettings: View {
                 }.frame(width: 145)
             }
             SettingRow("按上次播放位置自动续播") { Toggle("续播", isOn: $resume) }
-            SettingRow("自动播放下一集", "仅在同一视频的分 P 之间连续播放。") { Toggle("自动连播", isOn: $nextPart) }
+            SettingRow("自动播放下一集", "优先播放下一个分 P，也适用于投稿合集。手动开启的播放列表会连续播放。") { Toggle("自动连播", isOn: $nextPart) }
+            SettingRow("播完后继续推荐", "列表结束或单个视频播完时，自动播放相关推荐。") {
+                Toggle("继续推荐", isOn: $continueRelated)
+            }
             SettingRow("打开视频时显示右侧栏") { Toggle("显示右侧栏", isOn: $hideInspector.inverted) }
             SettingRow("默认评论排序") {
                 Picker("默认评论排序", selection: $newestComments) {

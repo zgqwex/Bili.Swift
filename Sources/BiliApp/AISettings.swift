@@ -1,4 +1,3 @@
-import BiliKit
 import SwiftUI
 #if canImport(FoundationModels)
 import FoundationModels
@@ -65,7 +64,7 @@ private struct PromptEditor: View {
                 Spacer()
                 Button("恢复默认") { prompt = template.standard }.disabled(prompt == template.standard)
             }
-            Text(template == .description ? "在播放页的“信息”中使用，系统模型最多读取标题和简介的前 1,500 个字符。" : "应用会自动附加当前分集的资料。请在这里填写希望模型完成的任务和回答格式。")
+            Text(template == .description ? "在播放页的“AI 助手”中使用。Apple 智能仅在本机读取标题和简介的前 1,500 个字符。" : "应用会自动附加当前分集的资料。请在这里填写希望模型完成的任务和回答格式。")
                 .foregroundStyle(Theme.textSecondary).font(Theme.caption(12))
             TextEditor(text: $prompt).font(Theme.body(13)).frame(height: 95).padding(7)
                 .scrollContentBackground(.hidden).background(Theme.windowBackground, in: RoundedRectangle(cornerRadius: 6))
@@ -76,67 +75,5 @@ private struct PromptEditor: View {
         }
         .padding(18).background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.border, lineWidth: 0.6))
-    }
-}
-
-struct DescriptionSummary: View {
-    let detail: VideoDetail
-    @AppStorage(SummaryService.promptKey) private var prompt = SummaryService.defaultPrompt
-    @AppStorage(SummaryService.streamKey) private var streaming = true
-    @State private var unavailable = SummaryService.unavailable
-    @State private var output = ""
-    @State private var generating = false
-    @State private var copied = false
-
-    private var instructions: String {
-        prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? SummaryService.defaultPrompt : prompt
-    }
-    private var source: String { "视频标题\n\(detail.title)\n\n视频简介\n\(detail.description)" }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                if unavailable == nil {
-                    Button { generating.toggle() } label: {
-                        Label(generating ? "停止" : "简介摘要", systemImage: generating ? "stop.fill" : "sparkles")
-                    }
-                }
-                Button(copied ? "已复制" : "复制摘要提示词") {
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(instructions + "\n\n" + source, forType: .string)
-                }.help("复制提示词、标题和简介")
-            }.controlSize(.small)
-            if generating && output.isEmpty { ProgressView().controlSize(.small) }
-            if !output.isEmpty { Text(output).textSelection(.enabled).font(.callout) }
-        }
-        .task(id: generating) {
-            guard generating else { return }
-            output = ""
-            #if canImport(FoundationModels)
-            if #available(macOS 26, *) {
-                do {
-                    let session = LanguageModelSession(instructions: instructions)
-                    let input = String(source.prefix(1500))
-                    if streaming {
-                        for try await part in session.streamResponse(to: input) {
-                            guard !Task.isCancelled else { return }
-                            output = part.content
-                        }
-                    } else {
-                        let reply = try await session.respond(to: input)
-                        guard !Task.isCancelled else { return }
-                        output = reply.content
-                    }
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    output = "暂时无法生成摘要，可复制提示词和简介。"
-                }
-            }
-            #endif
-            generating = false
-        }
-        .onAppear { unavailable = SummaryService.unavailable }
-        .onDisappear { generating = false }
-        .onChange(of: prompt) { copied = false; output = ""; generating = false }
     }
 }

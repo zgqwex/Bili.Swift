@@ -68,7 +68,7 @@ struct MomentView: View {
                         MomentCard(post: post)
                             .onAppear {
                                 guard post.id == timeline.posts.last?.id, !manualPaging,
-                                      app.playingID == nil, !app.showSettings,
+                                      app.playback == nil, !app.showSettings,
                                       timeline.hasMore, timeline.error == nil else { return }
                                 Task { await timeline.load(refresh: false) }
                             }
@@ -106,7 +106,11 @@ private struct MomentAvatar: View {
     }
 }
 
-private struct MomentCard: View {
+struct MomentCard: View {
+    @State private var discussing = false
+    @State private var pending = false
+    @State private var liked: Bool?
+    @State private var failure: String?
     let post: Moment
     @EnvironmentObject private var app: AppModel
     @Environment(\.openURL) private var openURL
@@ -114,7 +118,7 @@ private struct MomentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                if let author = post.body.author { MomentAvatar(author: author, size: 40) }
+                if let author = post.body.author { CreatorLink(author: author) { MomentAvatar(author: author, size: 40) } }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(post.body.author?.name ?? "哔哩哔哩").font(.headline).lineLimit(1)
                     HStack(spacing: 6) {
@@ -143,8 +147,25 @@ private struct MomentCard: View {
             Divider()
             HStack(spacing: 24) {
                 Label(post.forwards, systemImage: "arrowshape.turn.up.right")
-                Label(post.replies, systemImage: "bubble.left")
-                Label(post.likes, systemImage: "hand.thumbsup")
+                Button { discussing = true } label: {
+                    Label(post.replies, systemImage: "bubble.left")
+                }.disabled(post.target == nil).buttonStyle(.plain).help("查看评论")
+                let active = liked ?? post.liked
+                Button {
+                    guard let uid = app.user?.id else { app.showLoginSheet = true; return }
+                    pending = true
+                    Task {
+                        defer { pending = false }
+                        do {
+                            try await BiliClient.shared.likeMoment(post.id, like: !active, account: uid)
+                            liked = !active
+                        } catch { failure = error.localizedDescription }
+                    }
+                } label: {
+                    let count = max(0, post.likeCount + (active == post.liked ? 0 : (active ? 1 : -1)))
+                    Label(TextFormat.count(count), systemImage: active ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        .foregroundStyle(active ? Theme.accentBlue : Theme.textSecondary)
+                }.buttonStyle(.plain).disabled(pending || Int64(post.id) == nil).help(active ? "取消点赞" : "点赞")
                 Spacer()
                 ShareLink(item: post.url) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.plain)
             }
@@ -152,6 +173,12 @@ private struct MomentCard: View {
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.cardBackground, in: RoundedRectangle(cornerRadius: 12))
+        .sheet(isPresented: $discussing) {
+            if let target = post.target { DiscussionView(target: target, inSheet: true).frame(width: 540, height: 530) }
+        }
+        .alert("未能更新点赞", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("好") {}
+        } message: { Text(failure ?? "") }
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.border, lineWidth: 0.6))
     }
 
@@ -163,7 +190,7 @@ private struct MomentCard: View {
         switch body.media {
         case .video(let card):
             Button {
-                if let ep = card.episodeURL { openURL(ep) } else { app.openVideo(card.id) }
+                if let ep = card.episodeURL { openURL(ep) } else { app.openVideo(card.id, privately: app.privatePlay) }
             } label: {
                 preview(card.coverURL, title: card.title,
                         subtitle: [card.durationText, card.playCountText.isEmpty ? "" : "\(card.playCountText) 播放"]
@@ -172,6 +199,7 @@ private struct MomentCard: View {
             .buttonStyle(.plain)
             .contextMenu {
                 if card.episodeURL == nil {
+                    Button("无痕播放") { app.openVideo(card.id, privately: true) }
                     Button("选择收藏夹…") { app.edit(card, in: .favorites) }
                     Button(app.library.contains(card.id, in: .later) ? "移出稍后再看" : "稍后再看") {
                         app.edit(card, in: .later)
@@ -182,9 +210,15 @@ private struct MomentCard: View {
         case .photos(let photos):
             MomentPhotos(photos: photos)
         case .preview(let title, let description, let image, let destination):
-            Link(destination: destination ?? post.url) {
-                preview(image, title: title, subtitle: description, video: false)
-            }.buttonStyle(.plain)
+            if let destination, let room = LiveLink.roomID(destination.absoluteString) {
+                Button { app.openLive(room) } label: {
+                    preview(image, title: title, subtitle: description, video: true)
+                }.buttonStyle(.plain).help("进入直播间")
+            } else {
+                Link(destination: destination ?? post.url) {
+                    preview(image, title: title, subtitle: description, video: false)
+                }.buttonStyle(.plain)
+            }
         case nil:
             if body.text.isEmpty && body.kind != "转发" {
                 Link("在 B 站查看这条动态", destination: post.url)
@@ -239,6 +273,8 @@ private struct MomentPhotos: View {
     let photos: [URL]
     @State private var index = 0
     @State private var preview = false
+    @State private var imageError: String?
+    @State private var saving = false
 
     var body: some View {
         let count = photos.count
@@ -270,10 +306,35 @@ private struct MomentPhotos: View {
                     Text("\(index + 1) / \(count)").monospacedDigit()
                     Button("下一张") { index += 1 }.disabled(index == count - 1).keyboardShortcut(.rightArrow, modifiers: [])
                     Spacer()
+                    Button("复制原图") { export(photos[index], copy: true) }.disabled(saving)
+                    Button("保存原图…") { export(photos[index], copy: false) }.disabled(saving)
                     Link("打开原图", destination: photos[index])
                     Button("完成") { preview = false }.keyboardShortcut(.cancelAction)
                 }
+                if let imageError { Text(imageError).foregroundStyle(.red) }
             }.padding().frame(width: 680, height: 520)
+        }
+    }
+
+    private func export(_ url: URL, copy: Bool) {
+        saving = true
+        imageError = nil
+        Task {
+            defer { saving = false }
+            do {
+                let (data, _) = try await URLSession.shared.data(from: url)
+                guard let image = NSImage(data: data) else { throw BiliError.decode("无法读取原图") }
+                if copy {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.writeObjects([image])
+                } else {
+                    let panel = NSSavePanel()
+                    panel.nameFieldStringValue = url.lastPathComponent
+                    if await panel.begin() == .OK, let output = panel.url {
+                        try data.write(to: output, options: .atomic)
+                    }
+                }
+            } catch { imageError = error.localizedDescription }
         }
     }
 

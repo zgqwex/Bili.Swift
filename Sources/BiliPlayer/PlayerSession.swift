@@ -64,6 +64,28 @@ public final class PlayerSession {
         videoView = view
     }
 
+    /// Reuse the decoded frames and audio clock. A mirror never opens a second stream.
+    public func makeMirror() -> NSView {
+        if let primary = videoView as? MPVVideoView {
+            let mirror = MPVVideoView()
+            mirror.displayFrame(primary.currentFrame)
+            primary.mirror = mirror
+            return mirror
+        }
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer = AVPlayerLayer(player: (engine as? SystemEngine)?.player)
+        return view
+    }
+
+    public func statistics() -> String {
+        if let mpv = engine as? MPVEngine { return mpv.statistics() }
+        guard let item = (engine as? SystemEngine)?.player.currentItem else { return "AVPlayer" }
+        let size = item.presentationSize
+        let drops = item.accessLog()?.events.last?.numberOfDroppedVideoFrames
+        return "AVPlayer · \(Int(size.width)) × \(Int(size.height))" + (drops.map { " · 掉帧 \($0)" } ?? "")
+    }
+
     public func play(videoURL: URL, audioURL: URL?, audioBackups: [URL] = [], startSeconds: Double? = nil) {
         lastTimePos = 0
         lastWallTime = 0

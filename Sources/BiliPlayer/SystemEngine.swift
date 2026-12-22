@@ -28,9 +28,16 @@ final class SystemEngine: PlaybackEngine {
         isFinished = false
         lastError = nil
         isBuffering = true
-        let loader = ProgressiveLoader(url: videoURL)
-        self.loader = loader
-        let asset = loader.makeAsset()
+        let hls = videoURL.pathExtension.lowercased() == "m3u8"
+        let asset: AVURLAsset
+        if hls {
+            // HLS playlists and segments are scheduled by AVFoundation, never the MP4 range loader.
+            asset = AVURLAsset(url: videoURL, options: [AVURLAssetHTTPUserAgentKey: BiliPlayerHTTP.userAgent])
+        } else {
+            let loader = ProgressiveLoader(url: videoURL)
+            self.loader = loader
+            asset = loader.makeAsset()
+        }
         let item = AVPlayerItem(asset: asset)
         item.preferredForwardBufferDuration = 3
         player.automaticallyWaitsToMinimizeStalling = true
@@ -47,7 +54,12 @@ final class SystemEngine: PlaybackEngine {
                     self.isBuffering = false
                 case .readyToPlay:
                     self.duration = item.duration.seconds.isFinite ? item.duration.seconds : 0
-                    self.prepare(item, startSeconds: startSeconds)
+                    if hls {
+                        self.isFileLoaded = true
+                        self.play()
+                    } else {
+                        self.prepare(item, startSeconds: startSeconds)
+                    }
                 default: break
                 }
             }

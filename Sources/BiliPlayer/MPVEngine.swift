@@ -3,11 +3,13 @@ import Combine
 import CLibmpv
 
 public struct MPVOptions: Sendable {
+    let live: Bool
     let hardwareDecoding: Bool
     let cacheMiB: Int
     let backCacheMiB: Int
 
-    public init(hardwareDecoding: Bool = true, cacheMiB: Int = 256, backCacheMiB: Int = 64) {
+    public init(hardwareDecoding: Bool = true, cacheMiB: Int = 256, backCacheMiB: Int = 64, live: Bool = false) {
+        self.live = live
         self.hardwareDecoding = hardwareDecoding
         self.cacheMiB = [64, 128, 256, 512].contains(cacheMiB) ? cacheMiB : 256
         self.backCacheMiB = [16, 32, 64, 128].contains(backCacheMiB) ? backCacheMiB : 64
@@ -96,7 +98,12 @@ public final class MPVEngine: PlaybackEngine {
 
         // B 站 CDN 需要 Referer / UA
         setOptionString(h, "user-agent", BiliPlayerHTTP.userAgent)
-        setOptionString(h, "http-header-fields", "Referer: https://www.bilibili.com/")
+        setOptionString(h, "http-header-fields", options.live
+            ? "Referer: https://live.bilibili.com/" : "Referer: https://www.bilibili.com/")
+        if options.live {
+            setOptionString(h, "demuxer-readahead-secs", "4")
+            setOptionString(h, "cache-secs", "4")
+        }
 
         let rc = api.initialize(h)
         guard rc >= 0 else {
@@ -225,6 +232,20 @@ public final class MPVEngine: PlaybackEngine {
     }
 
     /// 把当前渲染画面存成图片（走 vo 管线，不需要系统截屏权限）。调试用。
+    @MainActor func statistics() -> String {
+        guard let h = handle, !isShutdown else { return "mpv" }
+        func integer(_ key: String) -> String {
+            var value: Int64 = 0
+            return api.get_property(h, key, MPV_FORMAT_INT64, &value) >= 0 ? String(value) : "—"
+        }
+        func decimal(_ key: String) -> String {
+            var value = 0.0
+            return api.get_property(h, key, MPV_FORMAT_DOUBLE, &value) >= 0 ? String(format: "%.2f", value) : "—"
+        }
+        return "mpv · \(integer("dwidth")) × \(integer("dheight")) · \(decimal("container-fps")) fps\n"
+            + "缓存 \(decimal("demuxer-cache-duration")) s · 解码掉帧 \(integer("decoder-frame-drop-count")) · 输出掉帧 \(integer("frame-drop-count"))"
+    }
+
     public func takeScreenshot(path: String) {
         guard let h = handle else { return }
         command(h, ["screenshot-to-file", path, "window"])

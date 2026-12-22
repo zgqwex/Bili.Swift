@@ -17,6 +17,10 @@ public final class DanmakuView: NSView {
         didSet { layer?.opacity = Float(opacity) }
     }
 
+    public var style = DanmakuStyle() {
+        didSet { if style != oldValue { rebuildLayout() } }
+    }
+
     public var isEnabled: Bool = true {
         didSet { isHidden = !isEnabled }
     }
@@ -58,7 +62,15 @@ public final class DanmakuView: NSView {
         rebuildLayout()
     }
 
-    private func rebuildLayout() {
+    /// Update a short rolling timeline without clearing the layers already on screen.
+    public func appendLive(_ batch: [DanmakuItem]) {
+        guard !batch.isEmpty else { return }
+        items.append(contentsOf: batch)
+        if items.count > 180 { items.removeFirst(items.count - 180) }
+        rebuildLayout(preserveLayers: true)
+    }
+
+    private func rebuildLayout(preserveLayers: Bool = false) {
         layoutSize = bounds.size
         guard !items.isEmpty, bounds.width > 0, bounds.height > 0 else {
             currentLayout = nil
@@ -69,9 +81,9 @@ public final class DanmakuView: NSView {
             items: items,
             viewWidth: bounds.width,
             viewHeight: bounds.height,
-            fontScale: fontScale
+            fontScale: fontScale, style: style
         )
-        removeAllActive()
+        if !preserveLayers { removeAllActive() }
     }
 
     public override func layout() {
@@ -114,7 +126,7 @@ public final class DanmakuView: NSView {
         let t = clock()
         let w = bounds.width
         let h = bounds.height
-        let speed = w / CGFloat(DanmakuLayoutEngine.baseTravelSeconds)
+        let speed = w * style.speed / CGFloat(DanmakuLayoutEngine.baseTravelSeconds)
 
         // 可见区间：[t - maxTravel, t]
         var wanted: [DanmakuPlacement] = []
@@ -213,12 +225,14 @@ public final class DanmakuView: NSView {
             blue: CGFloat(p.item.color & 0xFF) / 255,
             alpha: 1
         )
-        // Stroking individual outlines draws seams across overlapping strokes
-        // in Chinese glyphs. Shadow the composited solid glyphs instead.
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: p.fontSize, weight: .semibold),
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: style.font(p.fontSize),
             .foregroundColor: textColor,
         ]
+        if style.outline {
+            attrs[.strokeWidth] = -2
+            attrs[.strokeColor] = isDarkColor(p.item.color) ? NSColor.white : NSColor.black
+        }
         textLayer.string = NSAttributedString(string: p.item.text, attributes: attrs)
         textLayer.alignmentMode = .center
         textLayer.isWrapped = false

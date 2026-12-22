@@ -4,6 +4,7 @@ import CLibmpv
 /// AppKit owns the view. mpv never creates or manages a window.
 public final class MPVVideoView: NSView {
     private let picture = CALayer()
+    weak var mirror: MPVVideoView?
 
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -25,6 +26,7 @@ public final class MPVVideoView: NSView {
     func displayFrame(_ frame: CGImage?) {
         currentFrame = frame
         picture.contents = frame
+        mirror?.displayFrame(frame)
     }
 }
 

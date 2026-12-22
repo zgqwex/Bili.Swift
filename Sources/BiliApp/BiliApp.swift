@@ -34,12 +34,21 @@ struct BiliSwiftApp: App {
 enum SectionPage: Hashable {
     case online(VideoFeed)
     case account(Shelf)
+    case live
+    case messages
 }
 
 @MainActor
 final class AppModel: ObservableObject {
     let nowPlaying = NowPlaying()
     weak var mainWindow: NSWindow?
+    @Published var miniWindow: NSPanel?
+
+    func closeMiniWindow() {
+        let panel = miniWindow
+        miniWindow = nil
+        panel?.close()
+    }
     @Published private(set) var hasWindow = false
     @Published var isRestoring = true
 
@@ -70,7 +79,8 @@ final class AppModel: ObservableObject {
         exitVideoFullScreen()
         pageFullScreen = false
         nowPlaying.model?.teardown()
-        playingID = nil
+        nowPlaying.live?.teardown()
+        playback = nil
         showSettings = false
         showLoginSheet = false
         favoriteTarget = nil
@@ -83,6 +93,9 @@ final class AppModel: ObservableObject {
     @Published var historyTarget: VideoCard?
     @Published var libraryError: String?
     @Published var aiInputFocused = false
+    @Published var danmakuFocused = false
+    @Published var composing = false
+    var editingText: Bool { searchFocused || aiInputFocused || composing || danmakuFocused }
     var openAISettings = false
     @Published var showSettings = false {
         didSet {
@@ -90,8 +103,20 @@ final class AppModel: ObservableObject {
             else { openAISettings = false }
         }
     }
-    @Published private(set) var playingID: String? {
-        didSet { if oldValue != playingID { exitVideoFullScreen() } }
+    enum Playback: Equatable { case video(String), live(Int64) }
+    var playingID: String? {
+        if case let .video(id) = playback { return id }
+        return nil
+    }
+    @Published private(set) var playback: Playback? {
+        didSet {
+            if playingID == nil {
+                closeMiniWindow()
+                exitVideoFullScreen()
+                playbackQueue = nil
+                privatePlay = false
+            }
+        }
     }
 
     // The window may already be in a macOS full-screen Space when video mode starts.
@@ -102,7 +127,7 @@ final class AppModel: ObservableObject {
 
     func toggleVideoFullScreen(in window: NSWindow?) {
         if videoFullScreen { exitVideoFullScreen(); return }
-        guard playingID != nil, !showSettings, let window else { return }
+        guard playback != nil, !showSettings, let window else { return }
         playerWindow = window
         returnToWindow = !window.styleMask.contains(.fullScreen)
         videoFullScreen = true
@@ -137,6 +162,7 @@ final class AppModel: ObservableObject {
     @Published var query = ""
     @Published private(set) var user: BiliUser?
     @Published private(set) var library = AccountLibrary(defaults: nil)
+    @Published private(set) var overview = AccountOverview()
     @Published var themeMode: ThemeMode {
         didSet {
             UserDefaults.standard.set(themeMode.rawValue, forKey: "BiliSwift.themeMode")
@@ -145,7 +171,7 @@ final class AppModel: ObservableObject {
     }
 
     private var previous: [SectionPage] = []
-    var canGoBack: Bool { showSettings || playingID != nil || !previous.isEmpty }
+    var canGoBack: Bool { showSettings || playback != nil || !previous.isEmpty }
     var isLoggedIn: Bool { user != nil }
 
     init() {
@@ -159,7 +185,11 @@ final class AppModel: ObservableObject {
             updateSession()
             isRestoring = false
             let args = CommandLine.arguments
-            if let i = args.firstIndex(of: "--autoplay"), args.indices.contains(i + 1),
+            if let i = args.firstIndex(of: "--live"), args.indices.contains(i + 1),
+               let room = Int64(args[i + 1]), room > 0 {
+                section = .live
+                openLive(room)
+            } else if let i = args.firstIndex(of: "--autoplay"), args.indices.contains(i + 1),
                let id = VideoLink.parse(args[i + 1]) {
                 openVideo(id)
             } else if args.contains("--settings") {
@@ -171,8 +201,9 @@ final class AppModel: ObservableObject {
     }
 
     func updateSession() {
-        if user?.id != BiliClient.shared.currentUser?.id { playingID = nil }
+        if user?.id != BiliClient.shared.currentUser?.id { playback = nil }
         user = BiliClient.shared.currentUser
+        overview = AccountOverview()
         favoriteTarget = nil
         historyTarget = nil
         libraryError = nil
@@ -202,7 +233,7 @@ final class AppModel: ObservableObject {
 
     func navigate(_ destination: SectionPage) {
         showSettings = false
-        playingID = nil
+        playback = nil
         if section != destination {
             previous = Array((previous + [section]).suffix(30))
             section = destination
@@ -213,7 +244,10 @@ final class AppModel: ObservableObject {
     func search() {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
-        if let id = VideoLink.parse(term) {
+        if let room = LiveLink.roomID(term) {
+            openLive(room)
+            syncSearch()
+        } else if let id = VideoLink.parse(term) {
             openVideo(id)
             syncSearch()
         } else {
@@ -227,16 +261,32 @@ final class AppModel: ObservableObject {
         else { query = "" }
     }
 
-    func openVideo(_ bvid: String) {
+    private(set) var playbackQueue: VideoQueue?
+    private(set) var privatePlay = false
+
+    func play(_ queue: VideoQueue) {
+        if let first = queue.videos.first { openVideo(first.id, queue: queue) }
+    }
+
+    func openVideo(_ bvid: String, queue: VideoQueue? = nil, privately: Bool = false) {
+        if playingID == bvid && privatePlay == privately { showSettings = false; return }
+        playbackQueue = queue
+        privatePlay = privately
         showSettings = false
-        playingID = bvid
+        playback = .video(bvid)
+    }
+
+    func openLive(_ room: Int64) {
+        guard room > 0 else { return }
+        showSettings = false
+        if playback != .live(room) { playback = .live(room) }
     }
 
     func back() {
         if videoFullScreen { exitVideoFullScreen(); return }
         if showSettings { showSettings = false; return }
-        if playingID != nil {
-            playingID = nil
+        if playback != nil {
+            playback = nil
         } else if let last = previous.popLast() {
             section = last
         }

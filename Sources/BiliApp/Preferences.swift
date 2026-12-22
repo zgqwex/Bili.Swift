@@ -35,9 +35,9 @@ enum Preferences {
         ])
     }
 
-    static func mpvOptions(_ defaults: UserDefaults = .standard) -> MPVOptions {
+    static func mpvOptions(_ defaults: UserDefaults = .standard, live: Bool = false) -> MPVOptions {
         MPVOptions(hardwareDecoding: !defaults.bool(forKey: softwareDecoding),
-                   cacheMiB: defaults.integer(forKey: cache), backCacheMiB: defaults.integer(forKey: backCache))
+                   cacheMiB: defaults.integer(forKey: cache), backCacheMiB: defaults.integer(forKey: backCache), live: live)
     }
 }
 
@@ -60,7 +60,7 @@ enum SidebarItem: Int, CaseIterable, Identifiable {
         switch self {
         case .popular: .recommended
         case .following: .following
-        case .classics: .classics
+        case .classics: .channel(1005, 0, .relevance)
         case .anime: .ranking(region: 1005)
         case .film: .ranking(region: 1001)
         case .live, .article: nil
@@ -70,7 +70,7 @@ enum SidebarItem: Int, CaseIterable, Identifiable {
 
 enum StartPage: String, CaseIterable {
     case recommended = "推荐视频", popular = "热门", following = "关注动态", favorites = "我的收藏"
-    case later = "稍后再看", history = "观看历史"
+    case later = "稍后再看", history = "观看历史", live = "直播"
 
     var section: SectionPage {
         switch self {
@@ -80,6 +80,7 @@ enum StartPage: String, CaseIterable {
         case .favorites: .account(.favorites)
         case .later: .account(.later)
         case .history: .account(.history)
+        case .live: .live
         }
     }
 }

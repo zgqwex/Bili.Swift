@@ -55,9 +55,6 @@ extension BiliClient {
         for (qn, desc) in zip(dto.acceptQuality, dto.acceptDescription) {
             labelMap[qn] = desc
         }
-        let qualities = zip(dto.acceptQuality, dto.acceptDescription)
-            .map { VideoQuality(id: $0, label: $1) }
-
         if !progressive, let dash = dto.dash, !dash.video.isEmpty {
             let video: [StreamURL] = dash.video
                 .compactMap { item in
@@ -87,6 +84,7 @@ extension BiliClient {
                     )
                 }
                 .sorted { $0.bandwidth > $1.bandwidth }
+            let qualities = dto.menuOptions(playable: Set(video.map(\.qualityID)), dash: true, user: currentUser)
             return PlayInfo(videoStreams: video, audioStreams: audio, qualities: qualities)
         }
 
@@ -104,10 +102,11 @@ extension BiliClient {
                 width: 0,
                 height: 0
             )
+            let qualities = dto.menuOptions(playable: [dto.quality], dash: false, user: currentUser)
             return PlayInfo(videoStreams: [stream], audioStreams: [], qualities: qualities)
         }
 
-        return PlayInfo(videoStreams: [], audioStreams: [], qualities: qualities)
+        return PlayInfo(videoStreams: [], audioStreams: [], qualities: [])
     }
 
     /// 按时长拉取全部弹幕分段（protobuf，每段 6 分钟）。
@@ -145,20 +144,13 @@ extension BiliClient {
     }
 
     /// 视频评论，按热度或时间。
-    public func comments(oid: Int64, page: Int, byHot: Bool) async throws -> CommentPage {
+    public func comments(oid: Int64, page: Int, byHot: Bool, type: Int = 1, root: Int64? = nil) async throws -> CommentPage {
         await api.ensureBuvid()
         let pn = max(1, page)
-        let dto = try await api.getJSON(
-            ReplyListDTO.self,
-            path: "/x/v2/reply",
-            params: [
-                "type": "1",
-                "oid": String(oid),
-                "pn": String(pn),
-                "ps": "20",
-                "sort": byHot ? "2" : "0",
-            ]
-        )
+        var params = ["type": String(type), "oid": String(oid), "pn": String(pn), "ps": "20"]
+        if let root { params["root"] = String(root) } else { params["sort"] = byHot ? "2" : "0" }
+        let dto = try await api.getJSON(ReplyListDTO.self,
+            path: root == nil ? "/x/v2/reply" : "/x/v2/reply/reply", params: params)
         let hasNext: Bool
         if let p = dto.page, p.size > 0 {
             hasNext = p.count > p.num * p.size

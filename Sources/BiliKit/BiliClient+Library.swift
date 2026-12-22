@@ -82,7 +82,8 @@ extension BiliClient {
         try await postAuthenticated("/x/v2/history/delete", fields: ["kid": "archive_\(aid)"], account: account)
     }
 
-    func postAuthenticated(_ path: String, fields: [String: String], account: Int64, referer: String? = nil) async throws {
+    func postAuthenticated(_ path: String, fields: [String: String], account: Int64, referer: String? = nil,
+                           jsonBody: Data? = nil, chat: Bool = false) async throws {
         try Task.checkCancellation()
         let cookies = api.cookies.snapshot
         guard currentUser?.id == account, let session = cookies["SESSDATA"], !session.isEmpty,
@@ -90,6 +91,12 @@ extension BiliClient {
         if let uid = cookies["DedeUserID"], uid != String(account) { throw BiliError.expired }
         var form = fields
         form["csrf"] = csrf
-        try await api.postForm(path: path, form: form, referer: referer, cookies: cookies)
+        if chat {
+            form["csrf_token"] = csrf
+            try await api.postForm(path: path, form: form, base: Self.chatBase, referer: Self.inboxReferer,
+                                   cookies: cookies, origin: Self.inboxOrigin)
+        } else {
+            try await api.postForm(path: path, form: form, referer: referer, cookies: cookies, jsonBody: jsonBody)
+        }
     }
 }

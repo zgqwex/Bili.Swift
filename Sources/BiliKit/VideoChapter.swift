@@ -50,10 +50,11 @@ public struct VideoChapter: Identifiable, Equatable, Sendable, Decodable {
 }
 
 /// The player index also carries signed subtitle URLs. Fetch the index once
-/// per part and only download caption text when a user actually requests AI.
+/// per part. AI transcripts and the playback timeline use the same index.
 public struct PlayerMetadata: Decodable, Sendable {
     public let chapters: [VideoChapter]
-    let subtitleURL: URL?
+    public let tracks: [SubtitleTrack]
+    var subtitleURL: URL? { tracks.first?.url }
 
     private enum Key: CodingKey { case view_points }
 
@@ -61,7 +62,12 @@ public struct PlayerMetadata: Decodable, Sendable {
         let c = try decoder.container(keyedBy: Key.self)
         let list = try? c.decode([VideoChapter].self, forKey: .view_points)
         chapters = VideoChapter.normalized(list ?? [], duration: 0)
-        subtitleURL = (try? SubtitleIndex(from: decoder))?.preferred
+        let index = try? SubtitleIndex(from: decoder)
+        var seen = Set<URL>()
+        tracks = (index?.subtitle?.subtitles ?? []).sorted { $0.priority < $1.priority }.compactMap { track in
+            guard let url = track.url, seen.insert(url).inserted else { return nil }
+            return SubtitleTrack(url: url, code: track.lan ?? "", title: track.lan_doc ?? track.lan ?? "字幕")
+        }
     }
 }
 

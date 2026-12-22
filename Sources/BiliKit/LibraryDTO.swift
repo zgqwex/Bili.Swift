@@ -45,7 +45,7 @@ struct FavoriteVideosDTO: Decodable {
     let hasMore: Bool
     private enum Key: CodingKey {
         case medias, has_more, id, bvid, bv_id, type, attr, title, cover, duration
-        case upper, name, face, cnt_info, play, danmaku, fav_time, pubtime
+        case upper, mid, name, face, cnt_info, play, danmaku, fav_time, pubtime
     }
 
     init(from decoder: Decoder) throws {
@@ -70,7 +70,7 @@ struct FavoriteVideosDTO: Decodable {
                 playCountText: stats.map { TextFormat.count($0.flexInt64(forKey: .play)) } ?? "",
                 danmakuCountText: stats.map { TextFormat.count($0.flexInt64(forKey: .danmaku)) } ?? "",
                 publishText: TextFormat.relativeTime(added > 0 ? added : c.flexInt64(forKey: .pubtime)),
-                aid: c.flexInt64(forKey: .id)))
+                aid: c.flexInt64(forKey: .id), authorMid: upper?.flexInt64(forKey: .mid)))
         }
         cards = result
     }
@@ -104,7 +104,7 @@ struct HistoryDTO: Decodable {
     let next: HistoryCursor?
     private enum Key: CodingKey {
         case cursor, max, view_at, business, list, history, oid, bvid, cid, page, epid, badge, show_title
-        case title, cover, author_name, author_face, duration, progress
+        case title, cover, author_mid, author_name, author_face, duration, progress
     }
 
     init(from decoder: Decoder) throws {
@@ -143,7 +143,7 @@ struct HistoryDTO: Decodable {
                 authorName: c.flexString(forKey: aid == nil ? .badge : .author_name),
                 authorAvatarURL: httpsURL(c.flexString(forKey: .author_face)),
                 durationText: TextFormat.durationText(seconds: duration),
-                playCountText: "", danmakuCountText: "", aid: aid)
+                playCountText: "", danmakuCountText: "", aid: aid, authorMid: c.flexInt64(forKey: .author_mid))
             result.append(WatchRecord(card: card, cid: h.flexInt64(forKey: .cid), part: max(1, h.flexInt(forKey: .page)),
                 seconds: progress == -1 ? duration : max(0, progress), duration: duration,
                 date: Date(timeIntervalSince1970: TimeInterval(c.flexInt64(forKey: .view_at)))))

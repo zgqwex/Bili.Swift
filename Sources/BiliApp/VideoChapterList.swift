@@ -2,28 +2,26 @@ import BiliKit
 import BiliPlayer
 import SwiftUI
 
-struct VideoChapterList: View {
+private struct VideoChapterList: View {
     @ObservedObject var model: DetailModel
-    let chapters: [VideoChapter]
-    let heading: String
-    var close: (() -> Void)? = nil
+    let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(heading, systemImage: "list.bullet.rectangle").font(.headline)
+                Label(model.chapterSource.rawValue, systemImage: "list.bullet.rectangle").font(.headline)
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
-                Text("\(chapters.count) 章").foregroundStyle(Theme.textSecondary).font(.callout)
+                Text("\(model.chapters.count) 章").foregroundStyle(Theme.textSecondary).font(.callout)
             }.padding(.bottom, 3)
             rows(model.player.engine)
         }
     }
 
     private func rows<E: PlaybackEngine>(_ engine: E) -> AnyView {
-        AnyView(ChapterRows(engine: engine, chapters: chapters) { chapter in
+        AnyView(ChapterRows(engine: engine, chapters: model.chapters) { chapter in
             guard !model.loadingStream, model.player.engine.isFileLoaded else { return }
-            close?()
+            close()
             model.nowPlaying.perform(.position(Double(chapter.timestamp)))
         }.disabled(model.loadingStream))
     }
@@ -100,8 +98,7 @@ struct PlayerChapterButton: View {
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             ScrollViewReader { scroll in
                 ScrollView {
-                    VideoChapterList(model: model, chapters: model.chapters, heading: model.chapterSource.rawValue,
-                                     close: { showing = false })
+                    VideoChapterList(model: model) { showing = false }
                         .padding(12)
                 }
                 .frame(width: 308, height: min(340, 62 + 36 * CGFloat(model.chapters.count)))

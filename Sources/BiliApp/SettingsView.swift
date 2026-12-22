@@ -17,7 +17,7 @@ struct SettingsView: View {
                 HStack {
                     Label("设置", systemImage: "gearshape").font(Theme.title(16))
                     Spacer()
-                    Button(app.playingID == nil ? "完成" : "返回播放") { app.back() }
+                    Button(app.playback == nil ? "完成" : "返回播放") { app.back() }
                         .keyboardShortcut(.cancelAction)
                 }
                 HStack(spacing: 26) {
@@ -259,8 +259,8 @@ extension Binding where Value == Bool {
 }
 
 private struct AboutSettings: View {
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.2.11"
-    private let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "11"
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+    private let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "23"
 
     var body: some View {
         SettingHeading("关于此应用")

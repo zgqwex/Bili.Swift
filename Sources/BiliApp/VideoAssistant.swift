@@ -109,6 +109,14 @@ final class VideoAssistant: ObservableObject {
                     output = result.summary
                     chapters = result.chapters.filter { part.durationSeconds <= 0 || $0.timestamp < part.durationSeconds }
                     source = "B 站提供 · P\(part.index)"
+                case .generate(.description, _):
+                    // 简介摘要仅在本机生成，与当前选择的第三方服务无关。
+                    if let unavailable = SummaryService.unavailable { throw AIServiceError(unavailable) }
+                    let input = "视频标题\n\(detail.title)\n\n视频简介\n\(detail.description)"
+                    source = "Apple 智能 · 标题和简介"
+                    status = "正在生成…"
+                    try await generateLocally(instructions: VideoPrompt.description.instructions,
+                                              text: String(input.prefix(1500)), streaming: streaming)
                 case let .generate(prompt, question):
                     let client = try profile?.client()
                     if client == nil, let unavailable = SummaryService.unavailable { throw AIServiceError(unavailable) }
@@ -238,6 +246,14 @@ struct VideoAIPanel: View {
                         Text("使用标题、简介和可用字幕，评价另含热评正文。未取得字幕时仅依据其余资料回答。")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    if SummaryService.unavailable == nil {
+                        Button { start(.generate(.description)) } label: {
+                            Label("简介摘要（Apple 智能）", systemImage: "text.alignleft")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .help("仅在本机概括视频标题和简介")
+                        .disabled(assistant.busy || part == nil)
+                    }
                     if let request = assistant.request {
                         Divider()
                         answer(request)
@@ -306,7 +322,7 @@ struct VideoAIPanel: View {
             } else {
                 if !assistant.status.isEmpty { Text(assistant.status).foregroundStyle(.secondary) }
                 Button(retryTitle(request)) { start(request) }.disabled(part == nil)
-                Button(copied ? "已复制" : "复制") {
+                Button(copied ? "已复制" : "复制回答") {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(assistant.output, forType: .string)
                 }.disabled(assistant.output.isEmpty)
@@ -319,9 +335,6 @@ struct VideoAIPanel: View {
         if !assistant.output.isEmpty {
             Text(assistant.summaryBody ?? assistant.output).textSelection(.enabled).lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-        if !assistant.chapters.isEmpty {
-            VideoChapterList(model: model, chapters: assistant.chapters, heading: "分章跳转")
         }
     }
 

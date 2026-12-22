@@ -2,10 +2,12 @@ import Foundation
 
 public enum SearchOrder: String, CaseIterable, Sendable {
     case relevance = "totalrank", plays = "click", newest = "pubdate"
+    case danmaku = "dm", favorites = "stow", replies = "scores"
 }
 
 public enum VideoFeed: Hashable, Sendable {
     case recommended, popular, classics, following
+    case channel(Int, Int, SearchOrder)
     case ranking(region: Int)
     case search(String, SearchOrder)
 }
@@ -67,6 +69,21 @@ extension BiliClient {
             response = try await api.getJSON(FeedDTO.self, path: "/x/web-interface/ranking/v2",
                 params: ["rid": String(region), "type": "all", "web_location": "333.934"], wbi: true)
             paged = false
+        case let .channel(id, topic, order):
+            guard let channel = VideoChannel.all.first(where: { $0.id == id }) else { return VideoResults([]) }
+            if topic == 0 && order == .relevance {
+                struct RegionPage: Decodable { let archives: [FeedItemDTO] }
+                let data = try await api.getJSON(RegionPage.self, path: "/x/web-interface/region/feed/rcmd",
+                    params: ["from_region": String(id), "display_id": String(page), "request_cnt": "20",
+                             "device": "web", "plat": "30"], wbi: true, referer: "https://www.bilibili.com/c/\(channel.route)/")
+                let cards = data.archives.map(\.card).filter { !$0.id.isEmpty }
+                return VideoResults(cards, more: !cards.isEmpty)
+            }
+            let keyword = channel.children.first(where: { $0.id == topic })?.name ?? channel.name
+            let result = try await api.getJSON(SearchDTO.self, path: "/x/web-interface/wbi/search/type",
+                params: ["keyword": keyword, "page": String(page), "search_type": "video", "order": order.rawValue,
+                         "tids": String(channel.searchID)], wbi: true, referer: "https://search.bilibili.com/")
+            return VideoResults(result.cards, more: page < result.pages)
         case let .search(keyword, order):
             let q = keyword.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !q.isEmpty else { return VideoResults([]) }
@@ -86,14 +103,17 @@ extension BiliClient {
 struct SearchDTO: Decodable {
     let pages: Int
     let cards: [VideoCard]
-    enum Keys: CodingKey { case numPages, result }
+    enum Keys: CodingKey { case numPages, result, v_voucher }
     enum Hit: String, CodingKey {
-        case aid, bvid, title, pic, author, upic, play, duration, pubdate
+        case mid, aid, bvid, title, pic, author, upic, play, duration, pubdate
         case danmaku = "video_review"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
+        guard c.flexString(forKey: .v_voucher).isEmpty else {
+            throw BiliError.decode("B 站暂时限制搜索，请稍后重试")
+        }
         pages = c.flexInt(forKey: .numPages)
         guard c.contains(.result), try !c.decodeNil(forKey: .result) else {
             cards = []
@@ -117,7 +137,7 @@ struct SearchDTO: Decodable {
                 durationText: TextFormat.durationText(seconds: h.flexInt(forKey: .duration), raw: h.flexString(forKey: .duration)),
                 playCountText: TextFormat.count(h.flexInt64(forKey: .play)),
                 danmakuCountText: TextFormat.count(h.flexInt64(forKey: .danmaku)),
-                publishText: TextFormat.relativeTime(h.flexInt64(forKey: .pubdate)), aid: h.flexInt64(forKey: .aid)))
+                publishText: TextFormat.relativeTime(h.flexInt64(forKey: .pubdate)), aid: h.flexInt64(forKey: .aid), authorMid: h.flexInt64(forKey: .mid)))
         }
         cards = list
     }

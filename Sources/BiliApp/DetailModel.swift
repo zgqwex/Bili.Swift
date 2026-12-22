@@ -28,17 +28,10 @@ final class DetailModel: ObservableObject {
         case assistant = "AI 分章"
     }
     private(set) var chapterSource: ChapterSource = .player
-    private(set) var playerMetadata: PlayerMetadata?
+    @Published private(set) var playerMetadata: PlayerMetadata?
     private var chapterTask: Task<Void, Never>?
     @Published var errorMessage: String?
     @Published var isDanmakuVisible = true
-    @Published var comments: [Comment] = []
-    @Published var commentsByHot = true
-    @Published var commentError: String?
-    @Published var hasMoreComments = false
-    @Published var loadingComments = false
-
-    private var commentPage = 1
     private var streamRequest = UUID()
     private var progressTask: Task<Void, Never>?
     private var danmakuTask: Task<Void, Never>?
@@ -51,7 +44,18 @@ final class DetailModel: ObservableObject {
     private let preferredQuality: Int?
     private let preferredCodec: VideoCodec
 
-    init(bvid: String, library: AccountLibrary, nowPlaying: NowPlaying) {
+    private weak var app: AppModel?
+    let queue: VideoQueue?
+    let privatePlay: Bool
+    @Published var related: [VideoCard] = []
+    @Published var relatedError: String?
+
+    init(bvid: String, app: AppModel) {
+        self.app = app
+        self.privatePlay = app.privatePlay
+        self.queue = app.playbackQueue
+        let nowPlaying = app.nowPlaying
+        let library = app.library
         self.nowPlaying = nowPlaying
         self.bvid = bvid
         self.library = library
@@ -69,7 +73,6 @@ final class DetailModel: ObservableObject {
         speed = Preferences.rates.contains(rate) ? rate : 1
         player.engine.setSpeed(speed)
         player.engine.setVolume(playbackVolume)
-        commentsByHot = !defaults.bool(forKey: Preferences.newestComments)
         isDanmakuVisible = defaults.object(forKey: Preferences.danmaku) as? Bool ?? true
         danmakuView.isEnabled = isDanmakuVisible
         danmakuView.clock = { [weak self] in
@@ -87,7 +90,7 @@ final class DetailModel: ObservableObject {
             guard !closed, !Task.isCancelled else { return }
             self.detail = detail
             let resume = UserDefaults.standard.object(forKey: "BiliSwift.resume") as? Bool ?? true
-            let saved = resume ? await library.resume(detail) : nil
+            let saved = resume && !privatePlay ? await library.resume(detail) : nil
             guard !closed, !Task.isCancelled else { return }
             guard let page = detail.pages.first(where: { $0.id == saved?.cid }) ?? detail.pages.first else {
                 throw BiliError.decode("视频没有可播放的分集")
@@ -96,10 +99,8 @@ final class DetailModel: ObservableObject {
             let args = CommandLine.arguments
             if let i = args.firstIndex(of: "--start"), args.indices.contains(i + 1),
                let seconds = Double(args[i + 1]), seconds.isFinite && seconds >= 0 { start = seconds }
-            startProgressReporting()
-            async let loadReplies: Void = loadComments(refresh: true)
+            if !privatePlay { startProgressReporting() }
             await loadStreams(page: page, start: start)
-            await loadReplies
         } catch {
             if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
@@ -143,6 +144,21 @@ final class DetailModel: ObservableObject {
         nowPlaying.update(force: true)
     }
 
+    @Published private(set) var muted = false
+
+    func toggleMute() {
+        clearVolumeHint()
+        muted.toggle()
+        player.engine.setVolume(muted ? 0 : playbackVolume)
+    }
+
+    func jumpChapter(_ direction: Int) {
+        let now = player.engine.timePos
+        let marker = direction > 0 ? chapters.first { Double($0.timestamp) > now + 0.1 }
+                                   : chapters.last { Double($0.timestamp) < now - 1 }
+        if let marker { player.engine.seek(to: Double(marker.timestamp)) }
+    }
+
     func toggleDanmaku() {
         isDanmakuVisible.toggle()
         danmakuView.isEnabled = isDanmakuVisible
@@ -154,9 +170,35 @@ final class DetailModel: ObservableObject {
         return pages[index + offset]
     }
 
+    func loadRelated() async {
+        relatedError = nil
+        do {
+            let cards = try await BiliClient.shared.relatedVideos(bvid)
+            guard !closed, !Task.isCancelled else { return }
+            related = cards
+        } catch {
+            if !Task.isCancelled { relatedError = error.localizedDescription }
+        }
+    }
+
+    var activeQueue: VideoQueue? { queue ?? detail?.season }
+
+    func canNavigate(_ offset: Int) -> Bool {
+        adjacentPage(offset) != nil || activeQueue?.neighbor(of: bvid, offset: offset) != nil
+    }
+
+    func play(_ card: VideoCard, in list: VideoQueue) {
+        guard !closed, app?.playingID == bvid, card.id != bvid else { return }
+        app?.openVideo(card.id, queue: list, privately: privatePlay)
+    }
+
     func navigatePage(offset: Int) {
-        guard !closed, !loadingStream, let page = adjacentPage(offset) else { return }
-        Task { await selectPage(page) }
+        guard !closed, !loadingStream else { return }
+        if let page = adjacentPage(offset) {
+            Task { await selectPage(page) }
+        } else if let list = activeQueue, let card = list.neighbor(of: bvid, offset: offset) {
+            play(card, in: list)
+        }
     }
 
     func selectPage(_ page: VideoPage) async {
@@ -164,15 +206,21 @@ final class DetailModel: ObservableObject {
         await loadStreams(page: page)
     }
 
-    func playNextPartIfNeeded() async {
-        guard !closed, !loadingStream, player.engine.isFinished, let pages = detail?.pages,
-              let index = pages.firstIndex(where: { $0.id == currentCID }), pages.indices.contains(index + 1)
-        else { return }
-        await selectPage(pages[index + 1])
+    func playNextPartIfNeeded(nextPart: Bool) async {
+        guard !closed, !loadingStream, player.engine.isFinished, app?.playingID == bvid else { return }
+        if nextPart, let page = adjacentPage(1) {
+            await selectPage(page)
+        } else if let list = activeQueue, (queue != nil || nextPart), let card = list.neighbor(of: bvid, offset: 1) {
+            play(card, in: list)
+        } else if UserDefaults.standard.bool(forKey: "BiliSwift.continueRelated"), let first = related.first {
+            play(first, in: VideoQueue("相关推荐", videos: related))
+        }
     }
 
     func selectQuality(_ quality: Int) async {
-        guard let page = detail?.pages.first(where: { $0.id == currentCID }) else { return }
+        guard !loadingStream, let option = playInfo?.qualities.first(where: { $0.id == quality }),
+              option.restriction == nil, option.label != currentQuality,
+              let page = detail?.pages.first(where: { $0.id == currentCID }) else { return }
         let seconds = player.engine.timePos
         saveProgress(report: false)
         await loadStreams(page: page, quality: quality, start: seconds)
@@ -180,7 +228,7 @@ final class DetailModel: ObservableObject {
 
     func retry() async {
         if let page = detail?.pages.first(where: { $0.id == currentCID }) {
-            let saved = library.record(for: bvid)
+            let saved = privatePlay ? nil : library.record(for: bvid)
             await loadStreams(page: page, start: saved?.cid == currentCID ? saved?.resumeSeconds : nil)
         } else {
             await load()
@@ -256,9 +304,10 @@ final class DetailModel: ObservableObject {
         errorMessage = failure
     }
 
-    func stepVolume(up: Bool) {
+    func stepVolume(up: Bool, boost: Bool = true) {
         guard !closed, player.videoView.window?.attachedSheet == nil else { return }
         // Engine notifications can lag behind consecutive key presses.
+        if !boost && up && playbackVolume >= 100 { return }
         let target = PlaybackVolume.stepped(from: playbackVolume, increasing: up, systemPlayer: player.usesSystemPlayer)
         changeVolume(target)
         volumeHint = Int(target)
@@ -280,13 +329,15 @@ final class DetailModel: ObservableObject {
     func changeVolume(_ value: Double) {
         guard !closed, value.isFinite else { return }
         clearVolumeHint()
+        muted = false
         let chosen = min(player.usesSystemPlayer ? PlaybackVolume.normalMax : PlaybackVolume.boostMax, max(0, value.rounded()))
         applyVolumePreference(chosen)
         UserDefaults.standard.set(chosen, forKey: Preferences.volume)
     }
 
     func applyVolumePreference(_ value: Double) {
-        guard !closed, value.isFinite, value != playbackVolume else { return }
+        guard !closed, value.isFinite else { return }
+        muted = false
         playbackVolume = min(PlaybackVolume.boostMax, max(0, value))
         player.engine.setVolume(playbackVolume)
     }
@@ -295,33 +346,8 @@ final class DetailModel: ObservableObject {
         clearVolumeHint()
         player.shutdown()
         player = PlayerSession(preferSystem: system, mpvOptions: mpvOptions)
-        player.engine.setVolume(playbackVolume)
+        player.engine.setVolume(muted ? 0 : playbackVolume)
         player.engine.setSpeed(speed)
-    }
-
-    func loadComments(refresh: Bool) async {
-        guard let detail, !loadingComments, refresh || hasMoreComments else { return }
-        loadingComments = true
-        commentError = nil
-        defer { loadingComments = false }
-        if refresh { commentPage = 1; comments = [] }
-        do {
-            let page = try await BiliClient.shared.comments(oid: detail.aid, page: commentPage, byHot: commentsByHot)
-            guard !closed, !Task.isCancelled else { return }
-            var seen = Set(comments.map(\.id))
-            let fresh = page.comments.filter { seen.insert($0.id).inserted }
-            comments += fresh
-            hasMoreComments = page.hasNext && !fresh.isEmpty
-            commentPage += 1
-        } catch {
-            if !Task.isCancelled { commentError = error.localizedDescription }
-        }
-    }
-
-    func toggleCommentSort() async {
-        guard !loadingComments else { return }
-        commentsByHot.toggle()
-        await loadComments(refresh: true)
     }
 
     private func startProgressReporting() {
@@ -338,7 +364,7 @@ final class DetailModel: ObservableObject {
     }
 
     func saveProgress(report: Bool) {
-        guard !loadingStream, !closed, let detail, let page = detail.pages.first(where: { $0.id == currentCID }),
+        guard !privatePlay, !loadingStream, !closed, let detail, let page = detail.pages.first(where: { $0.id == currentCID }),
               player.engine.isFileLoaded, player.engine.timePos.isFinite, player.engine.timePos >= 1 else { return }
         let seconds = Int(player.engine.timePos)
         let length = player.engine.duration

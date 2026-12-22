@@ -208,7 +208,7 @@ struct FeedItemDTO: Decodable {
     let pubdate: Int64
 
     enum CodingKeys: String, CodingKey {
-        case bvid, cid, goto, title, duration, stat, owner, pubdate
+        case bvid, cid, goto, title, duration, stat, owner, pubdate, author, coverURL = "cover"
         case reason = "rcmd_reason"
         case avId = "id"
         case aid // popular 的 av 号字段叫 aid
@@ -236,7 +236,7 @@ struct FeedItemDTO: Decodable {
         struct Reason: Decodable { let content: String? }
         reason = (try? c.decode(Reason.self, forKey: .reason))?.content
         title = c.flexString(forKey: .title)
-        cover = c.flexString(forKey: .cover)
+        cover = c.flexString(forKey: .cover, default: c.flexString(forKey: .coverURL))
         durationRaw = c.flexString(forKey: .duration)
         duration = c.flexInt(forKey: .duration)
         pubdate = c.flexInt64(forKey: .pubdate)
@@ -247,7 +247,7 @@ struct FeedItemDTO: Decodable {
             playCount = 0
             danmakuCount = 0
         }
-        if let owner = try? c.nestedContainer(keyedBy: OwnerKeys.self, forKey: .owner) {
+        if let owner = try? c.nestedContainer(keyedBy: OwnerKeys.self, forKey: c.contains(.owner) ? .owner : .author) {
             authorName = owner.flexString(forKey: .name)
             authorMid = owner.flexInt64(forKey: .mid)
             authorFace = owner.flexString(forKey: .face)
@@ -268,7 +268,7 @@ struct FeedItemDTO: Decodable {
             durationText: TextFormat.durationText(seconds: duration, raw: durationRaw),
             playCountText: TextFormat.count(playCount),
             danmakuCountText: TextFormat.count(danmakuCount),
-            publishText: TextFormat.relativeTime(pubdate), reason: reason, aid: avId
+            publishText: TextFormat.relativeTime(pubdate), reason: reason, aid: avId, authorMid: authorMid
         )
     }
 }
@@ -293,10 +293,11 @@ struct ViewDTO: Decodable {
     let likeCount: Int64
     let coinCount: Int64
     let favoriteCount: Int64
+    let season: VideoQueue?
     let pages: [PageDTO]
 
     enum CodingKeys: String, CodingKey {
-        case bvid, aid, cid, title, desc, pubdate, duration, pages, copyright
+        case bvid, aid, cid, title, desc, pubdate, duration, pages, copyright, ugc_season
         case cover = "pic"
         case owner, stat
     }
@@ -312,6 +313,7 @@ struct ViewDTO: Decodable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        season = try? c.decode(SeasonDTO.self, forKey: .ugc_season).queue
         bvid = c.flexString(forKey: .bvid)
         aid = c.flexInt64(forKey: .aid)
         cid = c.flexInt64(forKey: .cid)
@@ -366,7 +368,7 @@ struct ViewDTO: Decodable {
             pages: pages.map {
                 VideoPage(id: $0.cid, index: $0.page, title: $0.part, durationSeconds: $0.duration)
             },
-            likeCount: likeCount, coinCount: coinCount, coinLimit: copyright == 1 ? 2 : 1
+            likeCount: likeCount, coinCount: coinCount, coinLimit: copyright == 1 ? 2 : 1, season: season
         )
     }
 }
@@ -398,11 +400,26 @@ struct PlayInfoDTO: Decodable {
     let acceptDescription: [String]
     let dash: DashDTO?
     let durl: [DurlDTO]?
+    private let formats: [Format]
+
+    private struct Format: Decodable {
+        let quality: Int
+        let vip, login: Bool
+        enum Key: CodingKey { case quality, need_vip, need_login }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            quality = c.flexInt(forKey: .quality)
+            vip = c.flexBool(forKey: .need_vip)
+            login = c.flexBool(forKey: .need_login)
+        }
+    }
 
     enum CodingKeys: String, CodingKey {
         case quality, dash, durl
         case acceptQuality = "accept_quality"
         case acceptDescription = "accept_description"
+        case formats = "support_formats"
     }
 
     init(from decoder: Decoder) throws {
@@ -417,8 +434,28 @@ struct PlayInfoDTO: Decodable {
             acceptQuality = []
         }
         acceptDescription = (try? c.decode([String].self, forKey: .acceptDescription)) ?? []
+        formats = (try? c.decode([Format].self, forKey: .formats)) ?? []
         dash = try? c.decode(DashDTO.self, forKey: .dash)
         durl = try? c.decode([DurlDTO].self, forKey: .durl)
+    }
+
+    func menuOptions(playable: Set<Int>, dash: Bool, user: BiliUser?) -> [VideoQuality] {
+        zip(acceptQuality, acceptDescription).map { id, label in
+            // accept_quality describes the video. DASH tracks describe this session's access.
+            // An MP4 response only contains one rendition, so absence there proves nothing.
+            let format = formats.first { $0.quality == id }
+            let restriction: VideoQuality.Restriction?
+            if playable.contains(id) {
+                restriction = nil
+            } else if user?.vipStatus != true && (format?.vip == true || (dash && id > 80)) {
+                restriction = .premium
+            } else if user == nil && (format?.login == true || (dash && id >= 64)) {
+                restriction = .signIn
+            } else {
+                restriction = dash ? .unavailable : nil
+            }
+            return VideoQuality(id: id, label: label, restriction: restriction)
+        }
     }
 }
 
@@ -534,6 +571,8 @@ struct ReplyPageDTO: Decodable {
 }
 
 struct ReplyDTO: Decodable {
+    let mid: Int64
+    let liked: Bool
     let rpid: Int64
     let userName: String
     let avatar: String
@@ -545,12 +584,12 @@ struct ReplyDTO: Decodable {
     let location: String?
 
     enum CodingKeys: String, CodingKey {
-        case rpid, member, content, like, rcount, ctime
+        case mid, action, rpid, member, content, like, rcount, ctime
         case replyControl = "reply_control"
     }
 
     enum MemberKeys: String, CodingKey {
-        case avatar
+        case mid, avatar
         case uname
         case levelInfo = "level_info"
     }
@@ -569,11 +608,14 @@ struct ReplyDTO: Decodable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        let profile = try? c.nestedContainer(keyedBy: MemberKeys.self, forKey: .member)
+        mid = c.flexInt64(forKey: .mid, default: profile?.flexInt64(forKey: .mid) ?? 0)
+        liked = c.flexInt(forKey: .action) == 1
         rpid = c.flexInt64(forKey: .rpid)
         likeCount = c.flexInt(forKey: .like)
         replyCount = c.flexInt(forKey: .rcount)
         ctime = c.flexInt64(forKey: .ctime)
-        if let member = try? c.nestedContainer(keyedBy: MemberKeys.self, forKey: .member) {
+        if let member = profile {
             userName = member.flexString(forKey: .uname)
             avatar = member.flexString(forKey: .avatar)
             if let lv = try? member.nestedContainer(keyedBy: LevelKeys.self, forKey: .levelInfo) {
@@ -605,13 +647,13 @@ struct ReplyDTO: Decodable {
             user: CommentUser(
                 name: userName,
                 avatarURL: httpsURL(avatar),
-                level: level
+                level: level, mid: mid
             ),
             content: message,
             likeCount: likeCount,
             replyCount: replyCount,
             publishTimeText: TextFormat.dateText(ctime),
-            location: location
+            location: location, liked: liked
         )
     }
 }

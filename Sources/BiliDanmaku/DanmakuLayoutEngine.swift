@@ -41,6 +41,30 @@ public struct DanmakuLayout {
     }
 }
 
+public struct DanmakuStyle: Equatable, Sendable {
+    public var scrolling, top, bottom, bold, outline: Bool
+    public var fontName: String
+    public var speed: CGFloat
+    public init(scrolling: Bool = true, top: Bool = true, bottom: Bool = true, bold: Bool = true,
+                outline: Bool = false, fontName: String = "", speed: CGFloat = 1) {
+        self.scrolling = scrolling
+        self.top = top
+        self.bottom = bottom
+        self.bold = bold
+        self.outline = outline
+        self.fontName = fontName
+        self.speed = min(2, max(0.5, speed))
+    }
+
+    func font(_ size: CGFloat) -> NSFont {
+        if !fontName.isEmpty, let font = NSFont(name: fontName, size: size) {
+            if bold, let heavy = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(.bold), size: size) { return heavy }
+            return font
+        }
+        return .systemFont(ofSize: size, weight: bold ? .semibold : .regular)
+    }
+}
+
 /// 轨道分配：滚动弹幕同轨不追尾（前一条尾部完全进入屏幕后才放下一条），
 /// 顶/底弹幕各占独立轨道池、驻留 4 秒。
 public enum DanmakuLayoutEngine {
@@ -54,21 +78,22 @@ public enum DanmakuLayoutEngine {
         items: [DanmakuItem],
         viewWidth: CGFloat,
         viewHeight: CGFloat,
-        fontScale: CGFloat
+        fontScale: CGFloat,
+        style: DanmakuStyle = .init()
     ) -> DanmakuLayout {
         let width = max(1, viewWidth)
         let height = max(1, viewHeight)
         let rowHeight = ceil(34 * fontScale)
         let movingRows = max(1, Int(height / rowHeight))
         let fixedRows = max(1, movingRows / 3)
-        let speed = width / CGFloat(baseTravelSeconds) // 常速：同速不追尾
+        let speed = width * style.speed / CGFloat(baseTravelSeconds) // 常速：同速不追尾
 
         var widthCache: [String: CGFloat] = [:]
         func measure(_ text: String, _ size: CGFloat) -> CGFloat {
             let key = "\(size)|" + text
             if let w = widthCache[key] { return w }
             let w = ceil((text as NSString).size(withAttributes: [
-                .font: NSFont.systemFont(ofSize: size, weight: .semibold),
+                .font: style.font(size),
             ]).width) + 6
             widthCache[key] = w
             return w
@@ -88,7 +113,7 @@ public enum DanmakuLayoutEngine {
         // Reserve fixed intervals first. Rows can carry scrolling text at
         // other times, but never through a fixed comment or oncoming text.
         var reserved = [[Double]](repeating: [], count: movingRows)
-        for item in sorted where item.mode == .top || item.mode == .bottom {
+        for item in sorted where (style.top && item.mode == .top) || (style.bottom && item.mode == .bottom) {
             let start = Double(item.timeMs) / 1000
             for row in 0..<fixedRows {
                 let track = item.mode == .top ? row : movingRows - 1 - row
@@ -106,7 +131,7 @@ public enum DanmakuLayoutEngine {
         var exitFree = entryFree
         var direction = [DanmakuItem.Mode?](repeating: nil, count: movingRows)
         var maxTravel = baseTravelSeconds
-        for item in sorted where item.mode == .scroll || item.mode == .reverse {
+        for item in sorted where style.scrolling && (item.mode == .scroll || item.mode == .reverse) {
             let start = Double(item.timeMs) / 1000
             let size = renderSize(item)
             let textWidth = measure(item.text, size)

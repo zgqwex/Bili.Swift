@@ -83,18 +83,21 @@ final class BiliHTTP: @unchecked Sendable {
         form: [String: String],
         base: String = BiliHTTP.apiBase,
         referer: String? = nil,
-        cookies snapshot: [String: String]? = nil
+        cookies snapshot: [String: String]? = nil,
+        jsonBody: Data? = nil,
+        origin: String = "https://www.bilibili.com"
     ) async throws {
-        var request = URLRequest(url: try url(from: base + path))
+        let suffix = jsonBody == nil ? "" : "?" + buildQuery(form)
+        var request = URLRequest(url: try url(from: base + path + suffix))
         applyHeaders(&request, referer: referer)
         if let snapshot {
             // Use exactly the session validated alongside this form's CSRF token.
             request.setValue(CookieStore.header(for: snapshot), forHTTPHeaderField: "Cookie")
         }
-        if referer != nil { request.setValue("https://www.bilibili.com", forHTTPHeaderField: "Origin") }
+        if referer != nil { request.setValue(origin, forHTTPHeaderField: "Origin") }
         request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(buildQuery(form).utf8)
+        request.setValue(jsonBody == nil ? "application/x-www-form-urlencoded" : "application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = jsonBody ?? Data(buildQuery(form).utf8)
         let (data, response) = try await send(request)
         try checkTransport(response, data: data)
         cookies.update(from: response)
@@ -281,6 +284,8 @@ final class BiliHTTP: @unchecked Sendable {
         let envelope: BiliEnvelope<T>
         do {
             envelope = try JSONDecoder().decode(BiliEnvelope<T>.self, from: data)
+        } catch let error as BiliError {
+            throw error
         } catch DecodingError.keyNotFound(let key, let context) {
             let path = (context.codingPath + [key]).map(\.stringValue).joined(separator: ".")
             throw BiliError.decode("缺少字段 \(path)")

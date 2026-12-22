@@ -23,6 +23,7 @@ final class NowPlaying: ObservableObject {
 
     @Published private(set) var state: State?
     private(set) weak var model: DetailModel?
+    private(set) weak var live: LivePlayback?
     private var targets: [(MPRemoteCommand, Any)] = []
     private var observer: AnyCancellable?
     private var coverTask: Task<Void, Never>?
@@ -33,7 +34,31 @@ final class NowPlaying: ObservableObject {
 
     func attach(_ owner: DetailModel) {
         if model !== owner { clear() }
+        live = nil
         model = owner
+    }
+
+    func startLive(_ owner: LivePlayback) {
+        guard let player = owner.player else { return }
+        clear()
+        model = nil
+        live = owner
+        metadata = [
+            MPMediaItemPropertyTitle: owner.title,
+            MPMediaItemPropertyArtist: owner.host?.name ?? "哔哩直播",
+            MPNowPlayingInfoPropertyExternalContentIdentifier: "live-\(owner.roomID)",
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+            MPNowPlayingInfoPropertyIsLiveStream: true
+        ]
+        registerCommands()
+        observe(player.engine)
+        update(force: true)
+    }
+
+    func detachLive(_ owner: LivePlayback) {
+        guard live === owner else { return }
+        clear()
+        live = nil
     }
 
     func reset(_ owner: DetailModel) {
@@ -81,10 +106,11 @@ final class NowPlaying: ObservableObject {
             metadata[MPNowPlayingInfoPropertyPlaybackQueueIndex] = index
             metadata[MPNowPlayingInfoPropertyPlaybackQueueCount] = detail.pages.count
         }
+        if owner.privatePlay { metadata = [MPMediaItemPropertyTitle: "无痕播放"] }
         registerCommands()
         observe(owner.player.engine)
         update(force: true)
-        if let url = detail.coverURL, url.scheme == "https" {
+        if !owner.privatePlay, let url = detail.coverURL, url.scheme == "https" {
             coverTask = Task { [weak self] in
                 guard let (data, _) = try? await URLSession.shared.data(from: url),
                       !Task.isCancelled, let image = NSImage(data: data), let self else { return }
@@ -103,12 +129,11 @@ final class NowPlaying: ObservableObject {
     // macOS advances elapsed time at the published rate. Republish on changes,
     // jumps and periodic corrections, not for every frame delivered by mpv.
     func update(force: Bool = false) {
-        guard let model, !metadata.isEmpty else { return }
-        let engine = model.player.engine
+        guard !metadata.isEmpty, let engine = live?.player?.engine ?? model?.player.engine else { return }
         guard engine.lastError == nil, engine.isFileLoaded else { clear(); return }
         let duration = engine.duration.isFinite ? max(0, engine.duration) : 0
         let current = State(paused: engine.isPaused, buffering: engine.isBuffering,
-                            finished: engine.isFinished, speed: model.speed, duration: duration)
+                            finished: engine.isFinished, speed: model?.speed ?? 1, duration: live == nil ? duration : 0)
         let position = engine.timePos.isFinite ? max(0, engine.timePos) : 0
         let now = ProcessInfo.processInfo.systemUptime
         let predicted = lastTime + (now - lastUpdate) * current.rate
@@ -118,8 +143,13 @@ final class NowPlaying: ObservableObject {
         if state != current { state = current }
         lastTime = position
         lastUpdate = now
-        metadata[MPMediaItemPropertyPlaybackDuration] = duration
-        metadata[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
+        if live == nil {
+            metadata[MPMediaItemPropertyPlaybackDuration] = duration
+            metadata[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position
+        } else {
+            metadata[MPMediaItemPropertyTitle] = live?.title
+            metadata[MPMediaItemPropertyArtist] = live?.host?.name ?? "哔哩直播"
+        }
         metadata[MPNowPlayingInfoPropertyPlaybackRate] = current.rate
         metadata[MPNowPlayingInfoPropertyDefaultPlaybackRate] = current.speed
         let center = MPNowPlayingInfoCenter.default()
@@ -129,6 +159,15 @@ final class NowPlaying: ObservableObject {
     }
 
     func perform(_ action: Action) {
+        if let live, let engine = live.player?.engine, state != nil {
+            switch action {
+            case .play: engine.play()
+            case .pause: engine.pause()
+            case .toggle: engine.togglePause()
+            default: break
+            }
+            return
+        }
         guard let model, state != nil, !model.loadingStream else { return }
         let engine = model.player.engine
         switch action {
@@ -153,11 +192,19 @@ final class NowPlaying: ObservableObject {
         bind(remote.playCommand) { _ in .play }
         bind(remote.pauseCommand) { _ in .pause }
         bind(remote.togglePlayPauseCommand) { _ in .toggle }
+        if live != nil {
+            for command in [remote.changePlaybackPositionCommand, remote.nextTrackCommand,
+                            remote.previousTrackCommand, remote.skipForwardCommand,
+                            remote.skipBackwardCommand, remote.changePlaybackRateCommand] as [MPRemoteCommand] {
+                command.isEnabled = false
+            }
+            return
+        }
         bind(remote.changePlaybackPositionCommand) {
             ($0 as? MPChangePlaybackPositionCommandEvent).map { .position($0.positionTime) }
         }
-        bind(remote.nextTrackCommand, enabled: model?.adjacentPage(1) != nil) { _ in .part(1) }
-        bind(remote.previousTrackCommand, enabled: model?.adjacentPage(-1) != nil) { _ in .part(-1) }
+        bind(remote.nextTrackCommand, enabled: model?.canNavigate(1) == true) { _ in .part(1) }
+        bind(remote.previousTrackCommand, enabled: model?.canNavigate(-1) == true) { _ in .part(-1) }
         remote.skipForwardCommand.preferredIntervals = [NSNumber(value: UserDefaults.standard.integer(forKey: Preferences.forward))]
         remote.skipBackwardCommand.preferredIntervals = [NSNumber(value: UserDefaults.standard.integer(forKey: Preferences.backward))]
         bind(remote.skipForwardCommand) { ($0 as? MPSkipIntervalCommandEvent).map { .skip($0.interval) } }

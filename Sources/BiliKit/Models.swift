@@ -58,6 +58,7 @@ public struct VideoCard: Identifiable, Hashable, Sendable, Codable {
     public let publishText: String
     public let reason: String?
     public let aid: Int64?
+    public let authorMid: Int64?
 
     public var episodeURL: URL? {
         guard id.hasPrefix("ep"), let episode = Int64(id.dropFirst(2)), episode > 0 else { return nil }
@@ -68,7 +69,7 @@ public struct VideoCard: Identifiable, Hashable, Sendable, Codable {
         id: String, title: String, coverURL: URL?,
         authorName: String, authorAvatarURL: URL?,
         durationText: String, playCountText: String, danmakuCountText: String,
-        publishText: String = "", reason: String? = nil, aid: Int64? = nil
+        publishText: String = "", reason: String? = nil, aid: Int64? = nil, authorMid: Int64? = nil
     ) {
         self.id = id
         self.title = title
@@ -80,6 +81,7 @@ public struct VideoCard: Identifiable, Hashable, Sendable, Codable {
         self.danmakuCountText = danmakuCountText
         self.publishText = publishText
         self.reason = reason
+        self.authorMid = authorMid.flatMap { $0 > 0 ? $0 : nil }
         self.aid = aid.flatMap { $0 > 0 ? $0 : nil }
     }
 }
@@ -119,6 +121,7 @@ public struct VideoDetail: Sendable {
     public let publishTimeText: String
     public let durationSeconds: Int
     public let pages: [VideoPage]
+    public let season: VideoQueue?
 
     public init(
         bvid: String, aid: Int64, title: String, description: String, coverURL: URL?,
@@ -126,7 +129,7 @@ public struct VideoDetail: Sendable {
         playCountText: String, danmakuCountText: String,
         likeCountText: String, coinCountText: String, favoriteCountText: String,
         publishTimeText: String, durationSeconds: Int, pages: [VideoPage],
-        likeCount: Int64 = 0, coinCount: Int64 = 0, coinLimit: Int = 1
+        likeCount: Int64 = 0, coinCount: Int64 = 0, coinLimit: Int = 1, season: VideoQueue? = nil
     ) {
         self.bvid = bvid
         self.aid = aid
@@ -147,20 +150,30 @@ public struct VideoDetail: Sendable {
         self.publishTimeText = publishTimeText
         self.durationSeconds = durationSeconds
         self.pages = pages
+        self.season = season
     }
 }
 
 // MARK: - 播放地址
 
 public struct VideoQuality: Hashable, Sendable {
+    public enum Restriction: String, Sendable {
+        case premium = "大会员"
+        case signIn = "请登录"
+        case unavailable = "暂不可用"
+    }
+
     /// qn，如 80
     public let id: Int
     /// "1080P"
     public let label: String
 
-    public init(id: Int, label: String) {
+    public let restriction: Restriction?
+
+    public init(id: Int, label: String, restriction: Restriction? = nil) {
         self.id = id
         self.label = label
+        self.restriction = restriction
     }
 }
 
@@ -207,11 +220,13 @@ public struct PlayInfo: Sendable {
 // MARK: - 评论
 
 public struct CommentUser: Hashable, Sendable {
+    public let mid: Int64
     public let name: String
     public let avatarURL: URL?
     public let level: Int
 
-    public init(name: String, avatarURL: URL?, level: Int) {
+    public init(name: String, avatarURL: URL?, level: Int, mid: Int64 = 0) {
+        self.mid = mid
         self.name = name
         self.avatarURL = avatarURL
         self.level = level
@@ -223,6 +238,7 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public let user: CommentUser
     public let content: String
     public let likeCount: Int
+    public let liked: Bool
     public let replyCount: Int
     /// "2024-01-01"
     public let publishTimeText: String
@@ -231,13 +247,14 @@ public struct Comment: Identifiable, Hashable, Sendable {
 
     public init(
         id: Int64, user: CommentUser, content: String,
-        likeCount: Int, replyCount: Int, publishTimeText: String, location: String?
+        likeCount: Int, replyCount: Int, publishTimeText: String, location: String?, liked: Bool = false
     ) {
         self.id = id
         self.user = user
         self.content = content
         self.likeCount = likeCount
         self.replyCount = replyCount
+        self.liked = liked
         self.publishTimeText = publishTimeText
         self.location = location
     }

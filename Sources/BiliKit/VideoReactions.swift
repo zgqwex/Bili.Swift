@@ -85,11 +85,25 @@ public final class VideoReactions: ObservableObject {
         await submit("/x/web-interface/archive/like", fields: ["like": liked ? "1" : "2"], next: next)
     }
 
-    public func sendCoins(_ count: Int) async {
+    public func sendCoins(_ count: Int, alsoLike: Bool = false) async {
         guard var next = relation, count > 0, count <= remaining else { return }
         next.coins += count
+        if alsoLike { next.liked = true }
         await submit("/x/web-interface/coin/add",
-                     fields: ["multiply": String(count), "select_like": "0"], next: next)
+                     fields: ["multiply": String(count), "select_like": alsoLike ? "1" : "0"], next: next)
+    }
+
+    public func triple() async {
+        guard !pending, remaining > 0, let video, let account else { return }
+        pending = true
+        actionError = nil
+        defer { pending = false }
+        do {
+            try await client.postAuthenticated("/x/web-interface/archive/like/triple",
+                fields: ["aid": String(video.aid)], account: account,
+                referer: VideoLink.url(for: video.bvid).absoluteString)
+        } catch { actionError = error.localizedDescription }
+        await refresh(video, account: account)
     }
 
     private func submit(_ path: String, fields: [String: String], next: ArchiveRelation) async {

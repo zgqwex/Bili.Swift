@@ -98,6 +98,6 @@ public extension VideoDetail {
     var card: VideoCard {
         VideoCard(id: bvid, title: title, coverURL: coverURL, authorName: authorName, authorAvatarURL: authorAvatarURL,
                   durationText: TextFormat.durationText(seconds: durationSeconds), playCountText: playCountText,
-                  danmakuCountText: danmakuCountText, publishText: publishTimeText, aid: aid)
+                  danmakuCountText: danmakuCountText, publishText: publishTimeText, aid: aid, authorMid: authorMid)
     }
 }

@@ -6,8 +6,11 @@ struct VideoCardView: View {
     @EnvironmentObject private var library: AccountLibrary
     @Environment(\.openURL) private var openURL
     let card: VideoCard
+    let index: Int
+    let covers: VideoCoverQueue
     let rank: Int?
     let shelf: Shelf?
+    @State private var creator: MomentAuthor?
     @State private var hover = false
 
     var body: some View {
@@ -68,9 +71,16 @@ struct VideoCardView: View {
             }
         }
         .onHover { hover = $0 }
+        .sheet(item: $creator) { user in
+            if let url = CreatorProfile.url(for: user.id) { CreatorView(creator: user, url: url) }
+        }
         .contextMenu {
+            if let mid = card.authorMid, mid > 0 {
+                Button("查看 UP 主主页") { creator = MomentAuthor(id: mid, name: card.authorName, avatar: card.authorAvatarURL) }
+            }
             if card.episodeURL == nil {
                 Button("播放") { app.openVideo(card.id) }
+                Button("无痕播放") { app.openVideo(card.id, privately: true) }
                 Divider()
                 Button("选择收藏夹…") { app.edit(card, in: .favorites) }
                 Button(later ? "移出稍后再看" : "加入稍后再看") { app.edit(card, in: .later) }
@@ -104,9 +114,10 @@ struct VideoCardView: View {
         Theme.controlBackground
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
-                AsyncImage(url: card.coverURL) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() }
-                    else { Image(systemName: "play.rectangle").font(.largeTitle).foregroundStyle(.tertiary) }
+                if let url = card.coverURL {
+                    VideoGridCover(url: url, index: index, queue: covers).id(url)
+                } else {
+                    Image(systemName: "play.rectangle").font(.largeTitle).foregroundStyle(.tertiary)
                 }
             }
             .clipped()

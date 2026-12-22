@@ -24,6 +24,7 @@ public struct VideoConclusion: Decodable, Sendable {
 struct SubtitleIndex: Decodable {
     struct Track: Decodable {
         let lan: String?
+        let lan_doc: String?
         let subtitle_url: String?
 
         var url: URL? {
@@ -50,12 +51,14 @@ struct SubtitleDocument: Decodable {
     struct Line: Decodable {
         let content: String?
         let from: Double
-        private enum Key: CodingKey { case content, from }
+        let to: Double
+        private enum Key: CodingKey { case content, from, to }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Key.self)
             content = try? c.decode(String.self, forKey: .content)
             from = c.flexDouble(forKey: .from, default: -1)
+            to = c.flexDouble(forKey: .to, default: -1)
         }
     }
     let body: [Line]
@@ -93,6 +96,15 @@ extension BiliClient {
     }
 
     private func downloadSubtitle(_ url: URL, timed: Bool) async throws -> String? {
+        let text = try await subtitleDocument(url).transcript(timed: timed)
+        return text.isEmpty ? nil : text
+    }
+
+    public func captions(_ track: SubtitleTrack) async throws -> SubtitleTimeline {
+        try await SubtitleTimeline(subtitleDocument(track.url))
+    }
+
+    private func subtitleDocument(_ url: URL) async throws -> SubtitleDocument {
         try Task.checkCancellation()
         // Signed subtitle URLs are self-contained. Do not forward account cookies to the CDN.
         var request = URLRequest(url: url, timeoutInterval: 15)
@@ -100,8 +112,7 @@ extension BiliClient {
         request.setValue("https://www.bilibili.com/", forHTTPHeaderField: "Referer")
         let (data, response) = try await URLSession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw BiliError.network("字幕下载失败") }
-        let text = try JSONDecoder().decode(SubtitleDocument.self, from: data).transcript(timed: timed)
-        return text.isEmpty ? nil : text
+        return try JSONDecoder().decode(SubtitleDocument.self, from: data)
     }
 }
 

@@ -3,6 +3,34 @@ import XCTest
 @testable import BiliKit
 
 final class PlaybackTests: XCTestCase {
+    private func qualityResponse() throws -> PlayInfoDTO {
+        try JSONDecoder().decode(PlayInfoDTO.self, from: Data("""
+        {"accept_quality":[120,116,112,80,64,32],"accept_description":["4K","60帧","高码率","1080P","720P","480P"],
+        "support_formats":[{"quality":"116","need_vip":1},{"quality":80,"need_login":"1"}]}
+        """.utf8))
+    }
+
+    func testRegularAccountOnlyLocksMissingPremiumTracks() throws {
+        let user = BiliUser(id: 12, name: "普通用户", avatarURL: nil, level: 1, vipStatus: false)
+        let ordinary = try qualityResponse().menuOptions(playable: [80, 64, 32], dash: true, user: user)
+        XCTAssertEqual(ordinary.map(\.restriction), [.premium, .premium, .premium, nil, nil, nil])
+        let sample = try qualityResponse().menuOptions(playable: [120, 116, 112, 80, 64, 32], dash: true, user: user)
+        XCTAssertTrue(sample.allSatisfy { $0.restriction == nil })
+    }
+
+    func testMissingTracksForGuestAndPremiumMember() throws {
+        let member = BiliUser(id: 13, name: "大会员", avatarURL: nil, level: 1, vipStatus: true)
+        let options = try qualityResponse().menuOptions(playable: [80, 64, 32], dash: true, user: member)
+        XCTAssertEqual(options.map(\.restriction), [.unavailable, .unavailable, .unavailable, nil, nil, nil])
+        let guest = try qualityResponse().menuOptions(playable: [32], dash: true, user: nil)
+        XCTAssertEqual(guest.map(\.restriction), [.premium, .premium, .premium, .signIn, .signIn, nil])
+    }
+
+    func testSingleMP4DoesNotLockOtherFormatsJustBecauseTheyAreAbsent() throws {
+        let options = try qualityResponse().menuOptions(playable: [64], dash: false, user: nil)
+        XCTAssertEqual(options.map(\.restriction), [nil, .premium, nil, .signIn, nil, nil])
+    }
+
     func testStartupRequiresContiguousBufferOrEndOfFile() {
         XCTAssertFalse(StartupBuffer.ready(buffered: 0, position: 0, duration: 0, fullyCached: false))
         XCTAssertFalse(StartupBuffer.ready(buffered: 0.2, position: 35, duration: 200, fullyCached: false))

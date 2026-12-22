@@ -21,9 +21,12 @@ struct PlayerContainerView: View {
 
 private struct PlaybackSurface<E: PlaybackEngine>: View {
     @EnvironmentObject private var app: AppModel
+    @State private var accelerating = false
+    @State private var extrasPresented = false
     @State private var controlsVisible = true
     @State private var pointerInControls = false
     @State private var sliderActive = false
+    @State private var controlsHeight: CGFloat = 80
     @State private var hideControls: Task<Void, Never>?
     @ObservedObject var engine: E
     @ObservedObject var model: DetailModel
@@ -35,7 +38,7 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
     }
 
     private var showControls: Bool {
-        ready && (!app.videoFullScreen || controlsVisible || model.volumeHint != nil || engine.isPaused || engine.isFinished)
+        ready && (!app.videoFullScreen || controlsVisible || extrasPresented || app.danmakuFocused || model.volumeHint != nil || engine.isPaused || engine.isFinished)
     }
 
     private func revealControls() {
@@ -54,12 +57,15 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
             MPVPlayerSurface(session: model.player)
             if ready {
                 Color.clear.contentShape(Rectangle())
+                    .background(PlayerGestures(model: model, accelerating: $accelerating,
+                                               disabled: app.showSettings || extrasPresented,
+                                               controlsHeight: controlsHeight))
                     .onTapGesture(count: 2) { app.toggleVideoFullScreen(in: model.player.videoView.window) }
             }
             if model.isDanmakuVisible && !engine.isFinished {
                 GeometryReader { proxy in
                     DanmakuSurface(view: model.danmakuView)
-                        .frame(height: max(0, proxy.size.height - 80) * min(1, max(0.25, area)))
+                        .frame(height: max(0, proxy.size.height - controlsHeight) * min(1, max(0.25, area)))
                         .onChange(of: ready && !engine.isBuffering && engine.timePos > 0, initial: true) { _, active in
                             if active { model.danmakuView.start() } else { model.danmakuView.stop() }
                         }
@@ -89,10 +95,23 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
             } else if !engine.isFileLoaded || engine.isBuffering && !engine.isPaused {
                 ProgressView().environment(\.colorScheme, .dark)
             }
+            if ready {
+                CaptionLayer(model: model, seconds: engine.timePos)
+            }
+            if accelerating {
+                Text(String(format: "▶▶  %g×", model.speed)).foregroundStyle(.white)
+                    .padding(9).background(.black.opacity(0.65), in: Capsule()).allowsHitTesting(false)
+            }
             VStack {
+                HStack {
+                    Spacer()
+                    PlayerExtras(model: model, presented: $extrasPresented)
+                        .onHover { pointerInControls = $0; revealControls() }
+                }.padding(10)
                 Spacer()
                 // Keep popovers in the window's appearance. Only sliders over video need dark styling.
                 PlayerControlsView(engine: engine, model: model, sliderActive: $sliderActive)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
                     .onHover { inside in
                         pointerInControls = inside
                         revealControls()
@@ -101,7 +120,7 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
             .opacity(showControls ? 1 : 0)
             .allowsHitTesting(showControls)
             .accessibilityHidden(!showControls)
-            if app.videoFullScreen {
+            if app.videoFullScreen && !app.danmakuFocused {
                 Button("退出视频全屏") { app.exitVideoFullScreen() }
                     .keyboardShortcut(.cancelAction)
                     .frame(width: 0, height: 0).clipped().opacity(0)
@@ -119,8 +138,36 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
         .onChange(of: engine.isPaused) { _, _ in revealControls() }
         .onDisappear { hideControls?.cancel() }
         .onChange(of: engine.isFinished) { _, finished in
-            if finished && nextPart { Task { await model.playNextPartIfNeeded() } }
+            if finished { Task { await model.playNextPartIfNeeded(nextPart: nextPart) } }
         }
+    }
+}
+
+/// Preserve the same field and draft while moving it to its own row in narrow windows.
+private struct PlayerControlRow: Layout {
+    private func measurements(_ width: CGFloat, _ views: Subviews) -> (left: CGFloat, right: CGFloat, field: CGFloat) {
+        let left = views[0].sizeThatFits(.unspecified).width
+        let right = views[2].sizeThatFits(.init(width: max(0, width - left - 8), height: 34)).width
+        return (left, right, width - left - right - 20)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 900
+        let sizes = measurements(width, subviews)
+        return CGSize(width: width, height: sizes.field >= 168 ? 34 : 72)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = measurements(bounds.width, subviews)
+        let compact = sizes.field < 168
+        let center = bounds.maxY - 17
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: center), anchor: .leading, proposal: .unspecified)
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: center), anchor: .trailing,
+                          proposal: .init(width: sizes.right, height: 34))
+        let x = compact ? bounds.midX : bounds.minX + sizes.left + 10 + sizes.field / 2
+        let fieldWidth = min(380, compact ? bounds.width : sizes.field)
+        subviews[1].place(at: CGPoint(x: x, y: compact ? bounds.minY + 15 : center),
+                          anchor: .center, proposal: .init(width: fieldWidth, height: 30))
     }
 }
 
@@ -160,100 +207,99 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                     .fixedSize().frame(minWidth: 44, alignment: .trailing)
             }
 
-            // 控制行
-            HStack(spacing: 8) {
-                // 播放/暂停
-                Button {
-                    model.nowPlaying.perform(.toggle)
-                } label: {
-                    Image(systemName: engine.isPaused ? "play.fill" : "pause.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(.white.opacity(0.14), in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                if (model.detail?.pages.count ?? 0) > 1 {
-                    controlIcon("backward.end.alt") { model.navigatePage(offset: -1) }
-                    controlIcon("forward.end.alt") { model.navigatePage(offset: 1) }
-                }
-                // 弹幕开关
-                Button {
-                    model.toggleDanmaku()
-                } label: {
-                    Text("弹")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(model.isDanmakuVisible ? .white : Color.cyan)
-                        .frame(width: 34, height: 34)
-                        .background(
-                            model.isDanmakuVisible ? Color.cyan : Color.cyan.opacity(0.18),
-                            in: Circle()
-                        )
-                }
-                .buttonStyle(.plain)
-                .help(model.isDanmakuVisible ? "关闭弹幕" : "打开弹幕")
-
-                controlIcon("slider.horizontal.3") { showOptions.toggle() }
-                    .help("弹幕设置")
-                    .popover(isPresented: $showOptions) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("弹幕设置").font(.headline)
-                            Slider(value: $dmOpacity, in: 0.2...1) { Text("不透明度") }
-                            Slider(value: $dmScale, in: 0.6...1.5, step: 0.1) { Text("字号缩放") }
-                        }
-                        .padding().frame(width: 250)
-                    }
-                    .onChange(of: dmOpacity, initial: true) { _, v in model.danmakuView.opacity = v }
-                    .onChange(of: dmScale, initial: true) { _, v in model.danmakuView.fontScale = v }
-                Spacer(minLength: 2)
-
-                if let info = model.playInfo, !info.qualities.isEmpty {
-                    PlayerChoiceButton(name: "画质", title: model.currentQuality,
-                                       options: info.qualities.map(\.label)) { index in
-                        let id = info.qualities[index].id
-                        Task { await model.selectQuality(id) }
-                    }
-                }
-
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 7) {
-                        speaker
-                        volumeSlider.frame(width: 76).environment(\.colorScheme, .dark)
-                    }.fixedSize()
-                    Button { showVolume.toggle() } label: {
-                        speaker.frame(width: 30, height: 30)
-                            .background(.white.opacity(0.1), in: Circle())
+            PlayerControlRow {
+                HStack(spacing: 8) {
+                    // 播放/暂停
+                    Button {
+                        model.nowPlaying.perform(.toggle)
+                    } label: {
+                        Image(systemName: engine.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(.white.opacity(0.14), in: Circle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("音量")
-                    .accessibilityValue("\(Int(volume.rounded()))%")
-                    .overlay {
-                        if let hint = model.volumeHint, !showVolume {
-                            SliderBubble(label: "\(hint)%").offset(y: -26)
+
+                    if (model.detail?.pages.count ?? 0) > 1 || model.activeQueue != nil {
+                        controlIcon("backward.end.alt") { model.navigatePage(offset: -1) }.disabled(!model.canNavigate(-1))
+                        controlIcon("forward.end.alt") { model.navigatePage(offset: 1) }.disabled(!model.canNavigate(1))
+                    }
+                    // 弹幕开关
+                    Button {
+                        model.toggleDanmaku()
+                    } label: {
+                        Text("弹")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(model.isDanmakuVisible ? .white : Color.cyan)
+                            .frame(width: 34, height: 34)
+                            .background(
+                                model.isDanmakuVisible ? Color.cyan : Color.cyan.opacity(0.18),
+                                in: Circle()
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help(model.isDanmakuVisible ? "关闭弹幕" : "打开弹幕")
+
+                    controlIcon("slider.horizontal.3") { showOptions.toggle() }
+                        .help("弹幕设置")
+                        .modifier(DanmakuOptions(view: model.danmakuView, show: $showOptions, opacity: $dmOpacity, scale: $dmScale))
+                        .onChange(of: dmOpacity, initial: true) { _, v in model.danmakuView.opacity = v }
+                        .onChange(of: dmScale, initial: true) { _, v in model.danmakuView.fontScale = v }
+                }
+                SendDanmakuView(model: model).id(model.currentCID)
+                HStack(spacing: 8) {
+                    if let info = model.playInfo, !info.qualities.isEmpty {
+                        PlayerChoiceButton(name: "画质", title: model.currentQuality,
+                                           options: info.qualities.map(\.label),
+                                           restriction: { info.qualities[$0].restriction }) { index in
+                            let id = info.qualities[index].id
+                            Task { await model.selectQuality(id) }
                         }
                     }
-                    .popover(isPresented: $showVolume) {
-                        volumeSlider.frame(width: 130).padding(.top, 20).padding()
-                    }
-                }
-                PlayerChoiceButton(name: "倍速", title: String(format: "%g×", model.speed),
-                                   options: Preferences.rates.map { String(format: "%g×", $0) }) { index in
-                    model.setRate(Preferences.rates[index])
-                }
 
-                if !app.videoFullScreen {
-                    controlIcon(app.pageFullScreen ? "macwindow.on.rectangle" : "macwindow") {
-                        model.player.videoView.window?.toggleFullScreen(nil)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 7) {
+                            Button { model.toggleMute() } label: { speaker }.buttonStyle(.plain).help("静音或恢复原音量")
+                            volumeSlider.frame(width: 76).environment(\.colorScheme, .dark)
+                        }.fixedSize()
+                        Button { showVolume.toggle() } label: {
+                            speaker.frame(width: 30, height: 30)
+                                .background(.white.opacity(0.1), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("音量")
+                        .accessibilityValue("\(Int(volume.rounded()))%")
+                        .overlay {
+                            if let hint = model.volumeHint, !showVolume {
+                                SliderBubble(label: "\(hint)%").offset(y: -26)
+                            }
+                        }
+                        .popover(isPresented: $showVolume) {
+                            HStack {
+                                Button { model.toggleMute() } label: { Image(systemName: model.muted ? "speaker.slash" : "speaker.wave.2") }
+                                volumeSlider.frame(width: 130)
+                            }.padding(.top, 20).padding()
+                        }
                     }
-                    .help(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
-                    .accessibilityLabel(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
+                    PlayerChoiceButton(name: "倍速", title: String(format: "%g×", model.speed),
+                                       options: Preferences.rates.map { String(format: "%g×", $0) }) { index in
+                        model.setRate(Preferences.rates[index])
+                    }
+
+                    if !app.videoFullScreen {
+                        controlIcon(app.pageFullScreen ? "macwindow.on.rectangle" : "macwindow") {
+                            model.player.videoView.window?.toggleFullScreen(nil)
+                        }
+                        .help(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
+                        .accessibilityLabel(app.pageFullScreen ? "退出页面全屏" : "页面全屏")
+                    }
+                    controlIcon(app.videoFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                        app.toggleVideoFullScreen(in: model.player.videoView.window)
+                    }
+                        .help(app.videoFullScreen ? "退出视频全屏（Esc）" : "视频全屏（双击画面）")
+                        .accessibilityLabel(app.videoFullScreen ? "退出视频全屏" : "视频全屏")
                 }
-                controlIcon(app.videoFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
-                    app.toggleVideoFullScreen(in: model.player.videoView.window)
-                }
-                .help(app.videoFullScreen ? "退出视频全屏（Esc）" : "视频全屏（双击画面）")
-                .accessibilityLabel(app.videoFullScreen ? "退出视频全屏" : "视频全屏")
             }
         }
         .padding(.horizontal, 14)
@@ -333,7 +379,7 @@ private struct SliderBubble: View {
 }
 
 /// Keep the drag value independent of the asynchronous engine clock and volume feedback.
-private struct PlayerSlider: View {
+struct PlayerSlider: View {
     enum Kind { case position, volume }
 
     let kind: Kind
@@ -458,10 +504,12 @@ private struct PlayerSlider: View {
 }
 
 /// One visible capsule and one hit region. A macOS Menu adds a second bezel and indicator.
-private struct PlayerChoiceButton: View {
+struct PlayerChoiceButton: View {
     let name: String
     let title: String
     let options: [String]
+    var restriction: (Int) -> VideoQuality.Restriction? = { _ in nil }
+    var onPresent: ((Bool) -> Void)? = nil
     let select: (Int) -> Void
     @State private var presented = false
     @State private var hovered = false
@@ -483,9 +531,11 @@ private struct PlayerChoiceButton: View {
         .onHover { hovered = $0 }
         .accessibilityLabel(name)
         .accessibilityValue(title)
+        .onChange(of: presented) { _, open in onPresent?(open) }
         .popover(isPresented: $presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(options.indices, id: \.self) { index in
+                    let limit = restriction(index)
                     Button {
                         presented = false
                         select(index)
@@ -495,12 +545,20 @@ private struct PlayerChoiceButton: View {
                                 .opacity(options[index] == title ? 1 : 0)
                             Text(options[index])
                             Spacer(minLength: 4)
+                            if let limit {
+                                Text(limit.rawValue)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(limit == .premium ? Color.pink : Color.secondary)
+                                    .padding(.horizontal, 6).padding(.vertical, 2)
+                                    .background((limit == .premium ? Color.pink : Color.secondary).opacity(0.13), in: Capsule())
+                            }
                         }
                         .padding(.horizontal, 8).frame(height: 26)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.link)
                     .tint(options[index] == title ? Theme.accentBlue : .primary)
+                    .disabled(limit != nil)
                 }
             }
             .padding(6).fixedSize()

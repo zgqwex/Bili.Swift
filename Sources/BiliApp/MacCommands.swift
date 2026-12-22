@@ -75,10 +75,11 @@ struct MacCommands: Commands {
     @AppStorage(Preferences.forward) private var forward = 10
     @AppStorage(Preferences.videoMoments) private var videoMoments = true
 
-    private var browsing: Bool { app.hasWindow && !app.showSettings && app.playingID == nil }
+    private var browsing: Bool { app.hasWindow && !app.showSettings && app.playback == nil }
+    private var onDemand: Bool { canControl && playback.model != nil }
     private var canControl: Bool { app.hasWindow && playback.state != nil }
     private var canAdjustVolume: Bool {
-        canControl && !app.searchFocused && !app.aiInputFocused && !app.showSettings && !app.showLoginSheet && app.favoriteTarget == nil
+        canControl && !app.editingText && !app.showSettings && !app.showLoginSheet && app.favoriteTarget == nil
     }
 
     var body: some Commands {
@@ -93,7 +94,7 @@ struct MacCommands: Commands {
         }
         CommandGroup(replacing: .newItem) {
             Button("显示主窗口") { showWindow() }.keyboardShortcut("n")
-            Button("搜索视频或打开 BV 号…") {
+            Button("搜索视频或打开视频、直播链接…") {
                 showWindow()
                 app.exitVideoFullScreen()
                 app.focusSearch = true
@@ -102,9 +103,9 @@ struct MacCommands: Commands {
         CommandGroup(after: .sidebar) {
             Button(hideCategories ? "显示分类栏" : "隐藏分类栏") { hideCategories.toggle() }
                 .keyboardShortcut("s", modifiers: [.command, .control])
-                .disabled(!browsing || app.section == .online(.following))
+                .disabled(!browsing || app.section == .live || app.section == .messages || app.section == .online(.following))
             Toggle("紧凑视频网格", isOn: $compact)
-                .disabled(!browsing || (app.section == .online(.following) && !videoMoments))
+                .disabled(!browsing || app.section == .messages || (app.section == .online(.following) && !videoMoments))
             Divider()
             Button(app.pageFullScreen ? "退出页面全屏" : "进入页面全屏") {
                 app.mainWindow?.toggleFullScreen(nil)
@@ -127,6 +128,10 @@ struct MacCommands: Commands {
             Button("稍后再看") { navigate(.account(.later)) }.keyboardShortcut("3")
             Button("观看历史") { navigate(.account(.history)) }.keyboardShortcut("4")
             Button("关注动态") { navigate(.online(.following)) }.keyboardShortcut("5")
+            Button("直播") { navigate(.live) }.keyboardShortcut("6")
+            Button("消息") { navigate(.messages) }.keyboardShortcut("7")
+            Button("视频分区") { navigate(.online(.channel(1005, 0, .relevance))) }
+            Button("入站必刷") { navigate(.online(.classics)) }
             Button("热门") { navigate(.online(.popular)) }
             Button("全区排行榜") { navigate(.online(.ranking(region: 0))) }
             Divider()
@@ -139,33 +144,40 @@ struct MacCommands: Commands {
             Button(playback.state?.finished == true ? "重新播放" : playback.state?.paused == false ? "暂停" : "播放") {
                 playback.perform(.toggle)
             }
-            .keyboardShortcut(app.searchFocused || app.aiInputFocused || app.showSettings ? nil : KeyboardShortcut(.space, modifiers: []))
+            .keyboardShortcut(app.editingText || app.showSettings ? nil : KeyboardShortcut(.space, modifiers: []))
             .disabled(!canControl)
             Button("快退 \(backward) 秒") { playback.perform(.skip(-Double(backward))) }
-                .keyboardShortcut(.leftArrow, modifiers: [.option, .command]).disabled(!canControl)
+                .keyboardShortcut(.leftArrow, modifiers: [.option, .command]).disabled(!onDemand)
             Button("快进 \(forward) 秒") { playback.perform(.skip(Double(forward))) }
-                .keyboardShortcut(.rightArrow, modifiers: [.option, .command]).disabled(!canControl)
+                .keyboardShortcut(.rightArrow, modifiers: [.option, .command]).disabled(!onDemand)
             Divider()
-            Button("提高音量") { playback.model?.stepVolume(up: true) }
+            Button("提高音量") { playback.model?.stepVolume(up: true); playback.live?.stepVolume(up: true) }
                 .keyboardShortcut(canAdjustVolume ? KeyboardShortcut(.upArrow, modifiers: []) : nil)
                 .disabled(!canAdjustVolume)
-            Button("降低音量") { playback.model?.stepVolume(up: false) }
+            Button("降低音量") { playback.model?.stepVolume(up: false); playback.live?.stepVolume(up: false) }
                 .keyboardShortcut(canAdjustVolume ? KeyboardShortcut(.downArrow, modifiers: []) : nil)
                 .disabled(!canAdjustVolume)
             Divider()
-            Button("上一分集") { playback.perform(.part(-1)) }
-                .disabled(!canControl || playback.model?.adjacentPage(-1) == nil)
-            Button("下一分集") { playback.perform(.part(1)) }
-                .disabled(!canControl || playback.model?.adjacentPage(1) == nil)
+            Button((playback.model?.muted ?? playback.live?.muted) == true ? "取消静音" : "静音") { playback.model?.toggleMute(); playback.live?.toggleMute() }
+                .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!canControl)
+            Button("上一章") { playback.model?.jumpChapter(-1) }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .shift]).disabled(!canControl || playback.model?.chapters.isEmpty != false)
+            Button("下一章") { playback.model?.jumpChapter(1) }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift]).disabled(!canControl || playback.model?.chapters.isEmpty != false)
+            Divider()
+            Button("上一分集或视频") { playback.perform(.part(-1)) }
+                .disabled(!canControl || playback.model?.canNavigate(-1) != true)
+            Button("下一分集或视频") { playback.perform(.part(1)) }
+                .disabled(!canControl || playback.model?.canNavigate(1) != true)
             Picker("播放速度", selection: Binding(
                 get: { playback.state?.speed ?? 1 }, set: { playback.perform(.speed($0)) }
             )) {
                 ForEach(Preferences.rates, id: \.self) { speed in
                     Text(String(format: "%g×", speed)).tag(speed)
                 }
-            }.disabled(!canControl)
+            }.disabled(!onDemand)
             Divider()
-            Button("切换弹幕") { playback.model?.toggleDanmaku() }
+            Button("切换弹幕") { playback.model?.toggleDanmaku(); playback.live?.showDanmaku.toggle() }
                 .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!canControl)
             Button("视频截图") { captureFrame?() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])

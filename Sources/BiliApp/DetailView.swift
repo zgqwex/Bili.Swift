@@ -3,7 +3,7 @@ import BiliKit
 import BiliPlayer
 import SwiftUI
 
-/// 播放页：左侧播放器 + 信息，右侧 信息/分集/评论 侧栏
+/// 播放器下方显示作者、统计和简介，侧栏提供分集、列表、评论和 AI 助手。
 struct DetailView: View {
     let bvid: String
     @EnvironmentObject private var app: AppModel
@@ -13,21 +13,22 @@ struct DetailView: View {
     @StateObject private var assistant = VideoAssistant()
     @StateObject private var snapshot = FrameCapture()
     @StateObject private var reactions = VideoReactions()
+    @State private var confirmTriple = false
     @State private var confirmCoins = false
     @State private var showCreator = false
     @State private var sidebarTab: SidebarTab = .episodes
 
     enum SidebarTab: String, CaseIterable {
-        case info = "信息"
         case episodes = "分集"
-        case comments = "评论列表"
+        case queue = "列表"
+        case comments = "评论"
         case assistant = "AI 助手"
     }
 
-    init(bvid: String, library: AccountLibrary, nowPlaying: NowPlaying) {
+    init(bvid: String, app: AppModel) {
         self.bvid = bvid
         _hideInspector = State(initialValue: UserDefaults.standard.bool(forKey: Preferences.hideInspector))
-        _model = StateObject(wrappedValue: DetailModel(bvid: bvid, library: library, nowPlaying: nowPlaying))
+        _model = StateObject(wrappedValue: DetailModel(bvid: bvid, app: app))
     }
 
     var body: some View {
@@ -42,7 +43,7 @@ struct DetailView: View {
         } message: { Text(snapshot.error ?? "") }
         .sheet(isPresented: $showCreator) {
             if let detail = model.detail, let url = CreatorProfile.url(for: detail.authorMid) {
-                CreatorView(detail: detail, url: url)
+                CreatorView(creator: MomentAuthor(id: detail.authorMid, name: detail.authorName, avatar: detail.authorAvatarURL), url: url)
             }
         }
         .task { await model.load() }
@@ -54,6 +55,7 @@ struct DetailView: View {
                 _ = try? await library.selection(for: card)
             }
         }
+        .task { await model.loadRelated() }
         .onDisappear { assistant.reset(); model.teardown() }
         .onChange(of: model.currentCID) { assistant.reset() }
         .onChange(of: assistant.chapters) {
@@ -63,7 +65,7 @@ struct DetailView: View {
             model.teardown()
         }
         .onChange(of: model.detail?.bvid) { _, _ in
-            sidebarTab = (model.detail?.pages.count ?? 0) > 1 ? .episodes : .comments
+            sidebarTab = model.queue != nil ? .queue : (model.detail?.pages.count ?? 0) > 1 ? .episodes : .comments
         }
     }
 
@@ -75,6 +77,10 @@ struct DetailView: View {
                     if !app.videoFullScreen {
                         // 标题条
                         HStack {
+                            if model.privatePlay {
+                                Label("无痕", systemImage: "eye.slash").foregroundStyle(.secondary)
+                                    .help("本次不保存播放进度，也不向 B 站上报观看进度")
+                            }
                             Text(model.detail?.title ?? "加载中…")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.textPrimary)
@@ -100,47 +106,8 @@ struct DetailView: View {
                         .background(.black)
 
                     if !app.videoFullScreen {
-                        // UP 主 + 操作行
                         if let detail = model.detail {
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 12) {
-                                    author(detail)
-                                    Spacer(minLength: 8)
-                                    actions(detail)
-                                }
-                                VStack(alignment: .leading, spacing: 12) {
-                                    author(detail)
-                                    actions(detail)
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 16)
-                            .confirmationDialog("给 \(detail.authorName) 投币？", isPresented: $confirmCoins,
-                                                titleVisibility: .visible) {
-                                if reactions.remaining >= 1 {
-                                    Button("投 1 枚硬币") { Task { await reactions.sendCoins(1) } }
-                                }
-                                if reactions.remaining >= 2 {
-                                    Button("投 2 枚硬币") { Task { await reactions.sendCoins(2) } }
-                                }
-                                Button("取消", role: .cancel) {}
-                            } message: {
-                                Text("《\(detail.title)》\n将从当前 B 站账号扣除硬币，投出后无法撤回。")
-                            }
-                            .alert("未能确认操作结果", isPresented: Binding(
-                                get: { reactions.actionError != nil },
-                                set: { if !$0 { reactions.dismissError() } }
-                            )) { Button("好") {} } message: {
-                                Text(reactions.actionError ?? "")
-                            }
-
-                            // 简介
-                            Text(detail.description)
-                                .font(Theme.body(12))
-                                .foregroundStyle(Theme.textSecondary)
-                                .textSelection(.enabled)
-                                .padding(.horizontal, 20)
-                                .padding(.vertical, 14)
+                            videoDetails(detail)
                         } else if let error = model.errorMessage {
                             Text(error)
                                 .foregroundStyle(Theme.accentBlue)
@@ -166,6 +133,101 @@ struct DetailView: View {
         }
     }
 
+    @ViewBuilder private func videoDetails(_ detail: VideoDetail) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                author(detail)
+                Spacer(minLength: 0)
+                statRow(detail)
+                Spacer(minLength: 0)
+                actions(detail)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    author(detail)
+                    Spacer(minLength: 8)
+                    actions(detail)
+                }
+                statRow(detail)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) { author(detail) }
+                statRow(detail)
+                actions(detail)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .confirmationDialog("一键三连？", isPresented: $confirmTriple, titleVisibility: .visible) {
+            Button("确认三连", role: .destructive) {
+                Task {
+                    await reactions.triple()
+                    _ = try? await library.selection(for: detail.card)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("为《\(detail.title)》点赞、投币并收藏。最多扣除 \(reactions.remaining) 枚硬币，投出后无法撤回。")
+        }
+        .confirmationDialog("给 \(detail.authorName) 投币？", isPresented: $confirmCoins,
+                            titleVisibility: .visible) {
+            if reactions.remaining >= 1 {
+                Button("投 1 枚硬币") { Task { await reactions.sendCoins(1) } }
+            }
+            if reactions.remaining >= 2 {
+                Button("投 2 枚硬币") { Task { await reactions.sendCoins(2) } }
+            }
+            if !reactions.liked {
+                ForEach(1..<(reactions.remaining + 1), id: \.self) { amount in
+                    Button("投 \(amount) 枚并点赞") { Task { await reactions.sendCoins(amount, alsoLike: true) } }
+                }
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("《\(detail.title)》\n将从当前 B 站账号扣除硬币，投出后无法撤回。")
+        }
+        .alert("未能确认操作结果", isPresented: Binding(
+            get: { reactions.actionError != nil },
+            set: { if !$0 { reactions.dismissError() } }
+        )) { Button("好") {} } message: {
+            Text(reactions.actionError ?? "")
+        }
+
+        let description = detail.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !description.isEmpty && description != "-" {
+            Text(description)
+                .font(Theme.body(12))
+                .foregroundStyle(Theme.textSecondary)
+                .textSelection(.enabled)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 14)
+        }
+    }
+
+    private func statRow(_ detail: VideoDetail) -> some View {
+        HStack(spacing: 14) {
+            stat("播放", "play.fill", detail.playCountText)
+            stat("弹幕", "bubble.left.fill", detail.danmakuCountText)
+            stat("点赞", "hand.thumbsup.fill", reactions.likeCount ?? detail.likeCountText)
+            stat("投币", "centsign.circle", reactions.coinCount ?? detail.coinCountText)
+            stat("收藏", "star.fill", detail.favoriteCountText)
+        }
+        .font(Theme.caption(11))
+        .foregroundStyle(Theme.textSecondary)
+        .fixedSize()
+    }
+
+    private func stat(_ title: String, _ icon: String, _ text: String) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 10))
+            Text(text).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title) \(text)")
+        .help(title)
+    }
+
     @ViewBuilder private func author(_ detail: VideoDetail) -> some View {
         if let url = CreatorProfile.url(for: detail.authorMid) {
             Button { showCreator = true } label: {
@@ -175,6 +237,7 @@ struct DetailView: View {
             .help("查看 \(detail.authorName) 的主页")
             .accessibilityLabel("查看 \(detail.authorName) 的主页")
             .contextMenu { Link("在浏览器中打开 UP 主主页", destination: url) }
+            FollowButton(mid: detail.authorMid)
         } else {
             authorLabel(detail)
         }
@@ -205,36 +268,44 @@ struct DetailView: View {
                 let liked = reactions.liked
                 let own = app.user?.id == detail.authorMid
                 let full = app.isLoggedIn && reactions.ready && reactions.remaining == 0
+                let likeHint = liked ? "取消点赞" : "点赞"
                 Group {
                     actionButton(liked ? "已点赞" : "点赞", icon: liked ? "hand.thumbsup.fill" : "hand.thumbsup",
                                  selected: liked) {
                         guard app.isLoggedIn else { app.showLoginSheet = true; return }
                         Task { await reactions.setLiked(!liked) }
-                    }.help(liked ? "取消点赞" : "点赞")
+                    }
+                    .buttonStyle(LikeButtonStyle(triple: full ? nil : {
+                        guard app.isLoggedIn else { app.showLoginSheet = true; return }
+                        guard reactions.ready, !reactions.pending, reactions.remaining > 0 else { return }
+                        confirmTriple = true
+                    }))
+                    .help(full ? likeHint : "点击\(likeHint)，长按一键三连")
                     actionButton(reactions.coins > 0 ? "已投 \(reactions.coins) 枚" : "投币",
                                  icon: "centsign.circle", selected: reactions.coins > 0) {
                         guard app.isLoggedIn else { app.showLoginSheet = true; return }
                         confirmCoins = true
                     }
-                    .disabled(full)
-                    .help(own ? "不能给自己的视频投币" : (full ? "已投满" : "选择投币数量"))
+                    .disabled(full).help(own ? "不能给自己的视频投币" : "选择投币数量")
                 }.disabled(app.isLoggedIn && (!reactions.ready || reactions.pending))
             }
             saveButton(.favorites, card: detail.card)
             saveButton(.later, card: detail.card)
-        }.fixedSize()
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     private func actionButton(_ title: String, icon: String, selected: Bool = false,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label(title, systemImage: icon)
+                .lineLimit(1).minimumScaleFactor(0.8)
                 .font(Theme.body(12))
                 .foregroundStyle(selected ? Theme.accentBlue : Theme.textPrimary)
                 .padding(.horizontal, 12).frame(height: 32)
                 .chrome(16, selected: selected, interactive: true)
         }
-        .buttonStyle(.plain)
     }
 
     private func saveButton(_ shelf: Shelf, card: VideoCard) -> some View {
@@ -275,64 +346,16 @@ struct DetailView: View {
             Divider()
 
             switch sidebarTab {
-            case .info:
-                infoTab
             case .episodes:
                 episodesTab
+            case .queue:
+                QueuePanel(model: model)
             case .comments:
                 commentsTab
             case .assistant:
                 VideoAIPanel(assistant: assistant, model: model)
             }
         }
-    }
-
-    private var infoTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let detail = model.detail {
-                    statRow(detail)
-                    Button { sidebarTab = .assistant } label: {
-                        Label("AI 助手", systemImage: "sparkles")
-                    }.help("查看总结、评价或向 AI 提问")
-                    if !model.chapters.isEmpty {
-                        VideoChapterList(model: model, chapters: model.chapters, heading: model.chapterSource.rawValue)
-                        Divider()
-                    }
-                    DescriptionSummary(detail: detail)
-                    Text(model.player.usesSystemPlayer ? "系统播放器 · MP4" : "mpv · DASH").font(.caption).foregroundStyle(.secondary)
-                    Text(detail.description)
-                        .font(Theme.body(12))
-                        .foregroundStyle(Theme.textSecondary)
-                        .textSelection(.enabled)
-                } else {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 120)
-                }
-            }
-            .padding(18)
-        }
-    }
-
-    private func statRow(_ detail: VideoDetail) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 62), alignment: .leading)], spacing: 8) {
-            stat("play.fill", detail.playCountText)
-            stat("bubble.left.fill", detail.danmakuCountText)
-            stat("hand.thumbsup.fill", reactions.likeCount ?? detail.likeCountText)
-            stat("centsign.circle", reactions.coinCount ?? detail.coinCountText)
-            stat("star.fill", detail.favoriteCountText)
-        }
-    }
-
-    private func stat(_ icon: String, _ text: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.system(size: 10))
-            Text(text)
-                .monospacedDigit()
-        }
-        .font(Theme.caption(11))
-        .foregroundStyle(Theme.textSecondary)
     }
 
     private var episodesTab: some View {
@@ -391,12 +414,48 @@ struct DetailView: View {
         .buttonStyle(.plain)
     }
 
-    private var commentsTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                CommentListView(model: model)
+    @ViewBuilder private var commentsTab: some View {
+        if let detail = model.detail { DiscussionView(target: CommentTarget(detail.aid)) }
+    }
+}
+
+/// A completed hold consumes the press. Releasing it must never toggle the like.
+private struct LikeButtonStyle: PrimitiveButtonStyle {
+    let triple: (() -> Void)?
+    private let duration = 0.8
+    @Environment(\.isEnabled) private var enabled
+    @GestureState private var holding = false
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let button = configuration.label
+            .contentShape(Capsule())
+            .overlay {
+                if triple != nil {
+                    Capsule().inset(by: 1).trim(from: 0, to: holding ? 1 : 0)
+                        .stroke(Theme.accentBlue, lineWidth: 2)
+                        .animation(holding ? .linear(duration: duration) : nil, value: holding)
+                        .allowsHitTesting(false)
+                }
             }
-            .padding(18)
+            .gesture(
+                LongPressGesture(minimumDuration: duration, maximumDistance: 12)
+                    .updating($holding) { value, state, _ in state = value }
+                    .simultaneously(with: TapGesture())
+                    .onEnded { result in
+                        guard enabled else { return }
+                        if result.first == true {
+                            triple?()
+                        } else if result.second != nil {
+                            configuration.trigger()
+                        }
+                    }
+            )
+            .accessibilityAction { configuration.trigger() }
+
+        if let triple {
+            button.accessibilityAction(named: "一键三连") { triple() }
+        } else {
+            button
         }
     }
 }

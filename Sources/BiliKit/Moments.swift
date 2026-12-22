@@ -6,6 +6,13 @@ public struct MomentAuthor: Identifiable, Sendable, Decodable {
     public let avatar: URL?
     public internal(set) var hasUpdate: Bool
 
+    public init(id: Int64, name: String, avatar: URL?) {
+        self.id = id
+        self.name = name
+        self.avatar = avatar
+        self.hasUpdate = false
+    }
+
     private enum Key: CodingKey { case mid, uname, name, face, has_update }
 
     public init(from decoder: Decoder) throws {
@@ -127,7 +134,7 @@ public struct MomentBody: Sendable, Decodable {
                 durationText: info.flexString(forKey: .duration_text),
                 playCountText: stat?.flexString(forKey: .play) ?? "",
                 danmakuCountText: stat?.flexString(forKey: .danmaku) ?? "",
-                publishText: time, aid: info.flexInt64(forKey: .aid))
+                publishText: time, aid: info.flexInt64(forKey: .aid), authorMid: author?.id)
             return (kind, .video(card))
         }
         if let draw = try? major.nestedContainer(keyedBy: Key.self, forKey: .draw) {
@@ -136,9 +143,8 @@ public struct MomentBody: Sendable, Decodable {
         }
         if let live = try? major.nestedContainer(keyedBy: Key.self, forKey: .live_rcmd),
            let info = try? JSONDecoder().decode(Live.self, from: Data(live.flexString(forKey: .content).utf8)).live_play_info {
-            let url = info.room_id.flatMap { $0 > 0 ? URL(string: "https://live.bilibili.com/\($0)") : nil }
-            return ("直播", .preview(title: info.title ?? "直播间", description: info.area_name ?? "",
-                                     image: httpsURL(info.cover ?? ""), destination: url))
+            return ("直播", .preview(title: info.title.isEmpty ? "直播间" : info.title, description: info.area,
+                                     image: info.cover, destination: info.id > 0 ? info.url : nil))
         }
         for key in [Key.article, .common] {
             guard let info = try? major.nestedContainer(keyedBy: Key.self, forKey: key) else { continue }
@@ -152,11 +158,7 @@ public struct MomentBody: Sendable, Decodable {
     }
 
     private struct Live: Decodable {
-        let live_play_info: Room
-        struct Room: Decodable {
-            let title, cover, area_name: String?
-            let room_id: Int64?
-        }
+        let live_play_info: LiveRoom
     }
 
     private static func biliLink(_ string: String) -> URL? {
@@ -170,12 +172,16 @@ public struct Moment: Identifiable, Sendable, Decodable {
     public let id: String
     public let body: MomentBody
     public let original: MomentBody?
+    public let target: CommentTarget?
+    public let liked: Bool
+    public let likeCount: Int64
     public let likes: String
     public let replies: String
     public let forwards: String
     public let url: URL
 
     private enum Key: CodingKey {
+        case basic, comment_type, comment_id_str, comment_id, status
         case id_str, id, orig, modules, module_stat, like, comment, forward, count
     }
 
@@ -200,6 +206,16 @@ public struct Moment: Identifiable, Sendable, Decodable {
             let field = try? stat?.nestedContainer(keyedBy: Key.self, forKey: key)
             return TextFormat.count(field?.flexInt64(forKey: .count) ?? 0)
         }
+        let basic = try? c.nestedContainer(keyedBy: Key.self, forKey: .basic)
+        let oid = basic?.flexInt64(forKey: .comment_id_str, default: basic?.flexInt64(forKey: .comment_id) ?? 0) ?? 0
+        let type = basic?.flexInt(forKey: .comment_type) ?? 0
+        if oid > 0 && type > 0 { target = CommentTarget(oid, type: type) }
+        else if original == nil, case .video(let video) = body.media, let aid = video.aid, aid > 0 {
+            target = CommentTarget(aid)
+        } else { target = Int64(id).map { CommentTarget($0, type: 17) } }
+        let like = try? stat?.nestedContainer(keyedBy: Key.self, forKey: .like)
+        liked = like?.flexBool(forKey: .status) ?? false
+        likeCount = like?.flexInt64(forKey: .count) ?? 0
         likes = count(.like)
         replies = count(.comment)
         forwards = count(.forward)
