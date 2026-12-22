@@ -4,11 +4,11 @@
 
 # 哔哩助理 · Bili.Swift
 
-一款用 SwiftUI 和 AppKit 编写的第三方 [哔哩哔哩](https://www.bilibili.com/) 桌面客户端，专为 Mac 设计。
+我想在 Mac 上用 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，于是有了这个项目。
 
 [**下载 v0.1.0**](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.0)　`macOS 14+`　`Apple Silicon`　`Intel`
 
-<a href="#概述">概述</a> ·
+<a href="#为什么要折腾这个">写在前面</a> ·
 <a href="#安装">安装</a> ·
 <a href="#使用">使用</a> ·
 <a href="#应用截图">应用截图</a> ·
@@ -18,11 +18,33 @@
 
 </div>
 
-## 概述
+## 为什么要折腾这个
 
-如果你在 Windows 上用过 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，这里的推荐页、动态和播放侧栏应该会让你感到熟悉。Bili.Swift 是一个独立开发的 macOS 项目，延续了原作的浏览与播放体验，也接入了 Mac 的菜单栏、媒体键和系统“正在播放”。
+**因为我真的很讨厌 Electron。**
 
-从首页点开视频，边看边读评论。回到首页时，刚才那一排视频还在原处。想换一批，按 **⌘R**。只想听声音时，可以把窗口最小化，用媒体键继续控制播放。
+偏偏 B 站的[官方桌面客户端](https://www.bilibili.com/opus/779093349574377575)用的就是 Electron。而我最想用的那款客户端，[Richasy](https://github.com/Richasy) 做的[哔哩助理](https://github.com/Richasy/Bili.Copilot)，又是给 Windows 做的。
+
+那就自己折腾一个 Mac 版吧。
+
+做这个项目时，我经常跟 Codex 说一句话。
+
+> 看看 Win 版是怎么做的。
+
+这句话说起来真轻松。首页怎么排，动态怎么逛，怎么一边看视频一边翻评论，我拿不准的时候，打开原作就有了答案。
+
+所以我实在不好意思把 Bili.Swift 算作自己的原创。产品的构思、界面布局和大部分交互，几乎都是照着哔哩助理做的。连图标也是原作的。
+
+也正因为跟着做了一遍，我才越发觉得，Richasy 当初想做的事比我大得多。
+
+WinUI 在我眼里是个处处掣肘的框架。Richasy 硬是用它给喜欢在电脑上看 B 站的人做出了这样一款原生客户端，还把 B 站接口、播放器等功能拆成了[其他开发者能直接拿来用的组件](https://github.com/Richasy/Bili.Copilot#开发)。
+
+就拿弹幕来说。Mac 版换了平台，连编程语言都换了，可写到[弹幕解析](Sources/BiliDanmaku/DanmakuItem.swift)时，我们照样能翻开 [bili-kernel 里的弹幕协议](https://github.com/Richasy/bili-kernel/blob/e26f6dbd071e20d4220806fcff7bd675f3c29fc5/src/BiliKernel.Grpc/bilibili/community/service/dm/v1.proto)，弄明白一条弹幕该在第几秒、用什么颜色飘过去。
+
+我觉得这件事特别有开创性。喜欢哔哩助理的人，自己也有机会动手做一个。比如我。
+
+我的初衷就简单多了，能在自己的 Mac 上舒舒服服地看个 B 站就行。这个 Mac 版由我个人维护，用 SwiftUI 和 AppKit 重新实现了我喜欢的功能，也按我用 Mac 的习惯接上了菜单栏、媒体键和系统的“正在播放”。
+
+如果你也碰巧用得顺手，那就更好了。
 
 ![哔哩助理 macOS 版的游客首页，左侧是频道与分区，右侧是推荐视频](docs/home-macos.png)
 
@@ -63,6 +85,7 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.zip.sha256
 ### 从首页到播放页
 
 - **搜索**　按 **⌘F** 输入关键词，或直接粘贴 BV 号、视频链接和直播间链接。
+- **首页**　看完视频回来，刚才那排推荐还在原处。想换一批时按 **⌘R**。
 - **播放**　双击画面进入视频全屏。想保留评论和导航，可以使用页面全屏。拖动进度条会预览落点，有分章时可点进度条旁的“章节”直接跳转。
 - **互动**　在播放器下方查看简介和播放数据，点头像或昵称进入 UP 主主页。单击点赞或取消点赞，按住点赞约 0.8 秒会弹出三连确认框，确认后才投币。
 - **续播**　登录后可从观看历史继续上次的分集。游客进度保存在本机。右键视频卡片可选择无痕播放。
@@ -96,7 +119,7 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.zip.sha256
 | 页面全屏、视频全屏 | ⌃⌘F、⇧⌘F |
 | 打开设置 | ⌘, |
 
-默认情况下，关闭窗口会停止播放，应用留在 Dock。点 Dock 图标或按 **⌘N** 可重新打开主窗口。更多选项见[使用与开发指南](docs/guide.md)。
+最小化窗口后可以继续听，用媒体键控制播放。默认情况下，关闭窗口会停止播放，应用留在 Dock。点 Dock 图标或按 **⌘N** 可重新打开主窗口。更多选项见[使用与开发指南](docs/guide.md)。
 
 ## 应用截图
 
@@ -140,18 +163,30 @@ BILISWIFT_EPHEMERAL=1 swift test
 
 ## 交流与反馈
 
-欢迎在 [Issues](https://github.com/zgqwex/Bili.Swift/issues) 里分享使用体验。报告播放问题时，请附上 macOS 版本、芯片型号、应用版本、播放器类型和复现步骤。如果问题只出现在特定视频，也请附上 BV 号和分集。截图前请遮住登录二维码、私信和密钥。
+哪里用着别扭，欢迎到 [Issues](https://github.com/zgqwex/Bili.Swift/issues) 里告诉我。要是某个视频播不出来，记得带上 BV 号和分集，方便我打开同一个视频试试。也请写上 macOS 版本、芯片型号、应用版本、播放器类型和复现步骤。截图前别忘了遮住登录二维码、私信和密钥。
 
 ## 特别鸣谢
 
 ### [Richasy](https://github.com/Richasy) · 原作作者
 
-感谢你创造了 [Bili.Copilot](https://github.com/Richasy/Bili.Copilot)，也感谢你把它的源码和设计分享出来。看视频时，能在侧栏里读评论、挑分集，始终把画面留在眼前。这样一个看似平常的细节，正是我们想把哔哩助理带到 Mac 上的原因。谢谢你为这个项目打下的基础。
+没有 [Bili.Copilot](https://github.com/Richasy/Bili.Copilot)，就没有 Bili.Swift。
+
+谢谢你做出了我喜欢到想搬来 Mac 上用的软件，也谢谢你把源码公开，让我连“这是怎么做到的”都能看个明白。
+
+如果你也用 Windows，我很推荐你去试试[原版哔哩助理](https://github.com/Richasy/Bili.Copilot)。喜欢的话，别忘了给原作点个 Star。
 
 同样感谢所有参与原项目的贡献者。应用图标和站内标志沿用原作美术素材，随应用附带[素材来源说明](Sources/BiliApp/Resources/BiliCopilot-NOTICE.txt)和[原项目许可](Sources/BiliApp/Resources/BiliCopilot-LICENSE.txt)。
 
 ### OpenAI Codex · AI 编程助手
 
-特别感谢 Codex 一路参与 Bili.Swift 的开发。从对照 WinUI 的实现、编写 Swift 代码，到排查封面加载顺序、区分点赞和长按三连，再到为第一个发布版跑完测试、核对安装包，这些细节里都有它的参与。
+这个项目的代码主要由 Codex 编写。我负责提需求、试用、挑毛病，偶尔还得解释一下 B 站的用语。
+
+比如有一天，我发现它在“投币”和“收藏”之间，端端正正地放了一个叫“一键三连”的按钮。
+
+你别说，光看字面意思，还真挑不出什么毛病。
+
+现在长按点赞就能三连了。谢谢 Codex，陪我把这些大大小小的细节一个个折腾到了今天。
+
+### 还有这些项目
 
 感谢 [bili-kernel](https://github.com/Richasy/bili-kernel) 提供的接口实现参考，以及 [mpv](https://github.com/mpv-player/mpv)、[mpv-core](https://github.com/lonelyice521/mpv-core) 和 [FFmpeg](https://ffmpeg.org/) 项目为视频播放提供的支持。
