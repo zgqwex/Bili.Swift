@@ -16,12 +16,12 @@ struct VideoActions: View {
 
     var body: some View {
         Group {
-            Button { model.player.engine.seek(by: -Double(backward)) } label: {
+            Button { model.nowPlaying.perform(.skip(-Double(backward))) } label: {
                 Image(systemName: "gobackward")
-            }.help("快退 \(backward) 秒  ⌥⌘←")
-            Button { model.player.engine.seek(by: Double(forward)) } label: {
+            }.help("快退 \(backward) 秒  ←")
+            Button { model.nowPlaying.perform(.skip(Double(forward))) } label: {
                 Image(systemName: "goforward")
-            }.help("快进 \(forward) 秒  ⌥⌘→")
+            }.help("快进 \(forward) 秒  →")
             Button { snapshot.take(model) } label: {
                 Image(systemName: snapshot.captured ? "checkmark" : "camera")
             }

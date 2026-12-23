@@ -4,6 +4,7 @@ import SwiftUI
 struct PlayerGestures: NSViewRepresentable {
     let model: DetailModel
     @Binding var accelerating: Bool
+    @Binding var heldForSpeed: Bool
     let disabled: Bool
     let controlsHeight: CGFloat
 
@@ -59,6 +60,8 @@ struct PlayerGestures: NSViewRepresentable {
 
         private func handle(_ event: NSEvent) -> Bool {
             if event.type == .leftMouseUp { restore(); return false }
+            // A SwiftUI tap may be delivered after mouse-up has restored the speed.
+            if event.type == .leftMouseDown { owner?.heldForSpeed = false }
             guard let owner, let window, window === event.window, window.attachedSheet == nil, !owner.disabled, !isHiddenOrHasHiddenAncestor,
                   !owner.model.loadingStream, owner.model.player.engine.isFileLoaded else { return false }
             let location = self.convert(event.locationInWindow, from: nil)
@@ -75,6 +78,7 @@ struct PlayerGestures: NSViewRepresentable {
                     guard !Task.isCancelled, let self, NSEvent.pressedMouseButtons & 1 != 0 else { return }
                     savedSpeed = owner.model.speed
                     owner.model.setRate(max(2, min(3, owner.model.speed * 2)))
+                    owner.heldForSpeed = true
                     owner.accelerating = true
                 }
                 return false

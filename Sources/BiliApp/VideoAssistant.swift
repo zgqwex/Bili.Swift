@@ -280,6 +280,7 @@ struct VideoAIPanel: View {
                     TextField("针对当前分集提问", text: $assistant.question, axis: .vertical)
                         .textFieldStyle(.roundedBorder).lineLimit(1...5)
                         .focused($typing)
+                        .background { if typing { EditingBoundary { typing = false } } }
                         .onChange(of: assistant.question) {
                             if assistant.question.count > 500 { assistant.question = String(assistant.question.prefix(500)) }
                         }

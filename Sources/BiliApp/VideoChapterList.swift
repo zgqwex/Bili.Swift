@@ -78,7 +78,7 @@ private struct ChapterRows<E: PlaybackEngine>: View {
 
 struct PlayerChapterButton: View {
     @ObservedObject var model: DetailModel
-    @State private var showing = false
+    @Binding var showing: Bool
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {

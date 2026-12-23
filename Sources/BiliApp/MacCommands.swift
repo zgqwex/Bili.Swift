@@ -22,15 +22,51 @@ struct MainWindowReader: NSViewRepresentable {
 
     final class Reader: NSView {
         weak var app: AppModel?
+        private var keyMonitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            keyMonitor = nil
             guard let window else { return }
             app?.mainWindow = window
+            // Handle plain player keys before a scroll view or focused button consumes them.
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                self?.handlePlayerKey(event) == true ? nil : event
+            }
             DispatchQueue.main.async { [weak app, weak window] in
                 guard let window, app?.mainWindow === window else { return }
                 app?.windowOpened(window)
             }
+        }
+
+        private func handlePlayerKey(_ event: NSEvent) -> Bool {
+            guard let app, let window, event.window === window, window.isKeyWindow,
+                  window.attachedSheet == nil, !app.showSettings, !app.showLoginSheet,
+                  !app.editingText, !(window.firstResponder is NSText),
+                  app.playback != nil, app.nowPlaying.state != nil,
+                  event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+            else { return false }
+
+            let player = app.nowPlaying
+            switch event.specialKey {
+            case .leftArrow, .rightArrow:
+                guard player.model != nil else { return false }
+                let forward = event.specialKey == .rightArrow
+                let step = UserDefaults.standard.integer(forKey: forward ? Preferences.forward : Preferences.backward)
+                player.perform(.skip(Double(forward ? step : -step)))
+            case .upArrow, .downArrow:
+                player.perform(.volume(up: event.specialKey == .upArrow))
+            default:
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case " ": if !event.isARepeat { player.perform(.toggle) }
+                case "f": if !event.isARepeat { app.toggleVideoFullScreen(in: window) }
+                case "m": if !event.isARepeat { player.perform(.mute) }
+                case "d": if !event.isARepeat { player.perform(.danmaku) }
+                default: return false
+                }
+            }
+            return true
         }
     }
 
@@ -78,7 +114,7 @@ struct MacCommands: Commands {
     private var browsing: Bool { app.hasWindow && !app.showSettings && app.playback == nil }
     private var onDemand: Bool { canControl && playback.model != nil }
     private var canControl: Bool { app.hasWindow && playback.state != nil }
-    private var canAdjustVolume: Bool {
+    private var canUsePlayerKeys: Bool {
         canControl && !app.editingText && !app.showSettings && !app.showLoginSheet && app.favoriteTarget == nil
     }
 
@@ -144,21 +180,21 @@ struct MacCommands: Commands {
             Button(playback.state?.finished == true ? "重新播放" : playback.state?.paused == false ? "暂停" : "播放") {
                 playback.perform(.toggle)
             }
-            .keyboardShortcut(app.editingText || app.showSettings ? nil : KeyboardShortcut(.space, modifiers: []))
+            .keyboardShortcut(canUsePlayerKeys ? KeyboardShortcut(.space, modifiers: []) : nil)
             .disabled(!canControl)
             Button("快退 \(backward) 秒") { playback.perform(.skip(-Double(backward))) }
                 .keyboardShortcut(.leftArrow, modifiers: [.option, .command]).disabled(!onDemand)
             Button("快进 \(forward) 秒") { playback.perform(.skip(Double(forward))) }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command]).disabled(!onDemand)
             Divider()
-            Button("提高音量") { playback.model?.stepVolume(up: true); playback.live?.stepVolume(up: true) }
-                .keyboardShortcut(canAdjustVolume ? KeyboardShortcut(.upArrow, modifiers: []) : nil)
-                .disabled(!canAdjustVolume)
-            Button("降低音量") { playback.model?.stepVolume(up: false); playback.live?.stepVolume(up: false) }
-                .keyboardShortcut(canAdjustVolume ? KeyboardShortcut(.downArrow, modifiers: []) : nil)
-                .disabled(!canAdjustVolume)
+            Button("提高音量") { playback.perform(.volume(up: true)) }
+                .keyboardShortcut(canUsePlayerKeys ? KeyboardShortcut(.upArrow, modifiers: []) : nil)
+                .disabled(!canUsePlayerKeys)
+            Button("降低音量") { playback.perform(.volume(up: false)) }
+                .keyboardShortcut(canUsePlayerKeys ? KeyboardShortcut(.downArrow, modifiers: []) : nil)
+                .disabled(!canUsePlayerKeys)
             Divider()
-            Button((playback.model?.muted ?? playback.live?.muted) == true ? "取消静音" : "静音") { playback.model?.toggleMute(); playback.live?.toggleMute() }
+            Button((playback.model?.muted ?? playback.live?.muted) == true ? "取消静音" : "静音") { playback.perform(.mute) }
                 .keyboardShortcut("m", modifiers: [.command, .shift]).disabled(!canControl)
             Button("上一章") { playback.model?.jumpChapter(-1) }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .shift]).disabled(!canControl || playback.model?.chapters.isEmpty != false)
@@ -177,7 +213,7 @@ struct MacCommands: Commands {
                 }
             }.disabled(!onDemand)
             Divider()
-            Button("切换弹幕") { playback.model?.toggleDanmaku(); playback.live?.showDanmaku.toggle() }
+            Button("切换弹幕") { playback.perform(.danmaku) }
                 .keyboardShortcut("d", modifiers: [.command, .shift]).disabled(!canControl)
             Button("视频截图") { captureFrame?() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])

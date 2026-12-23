@@ -19,9 +19,14 @@ final class NowPlaying: ObservableObject {
 
     enum Action: Sendable {
         case play, pause, toggle, position(Double), skip(Double), part(Int), speed(Double)
+        case volume(up: Bool), mute, danmaku
     }
 
-    @Published private(set) var state: State?
+    let revealControls = PassthroughSubject<Void, Never>()
+    @Published private(set) var state: State? {
+        didSet { keepAwake((state?.rate ?? 0) > 0) }
+    }
+    private var playbackActivity: NSObjectProtocol?
     private(set) weak var model: DetailModel?
     private(set) weak var live: LivePlayback?
     private var targets: [(MPRemoteCommand, Any)] = []
@@ -31,6 +36,24 @@ final class NowPlaying: ObservableObject {
     private var lastTime = 0.0
     private var lastUpdate = 0.0
     private var generation = UUID()
+
+    // Media metadata alone doesn't keep a Mac awake. Use the same playback
+    // transitions for video and live streams, independent of the visible window.
+    private func keepAwake(_ playing: Bool) {
+        if playing, playbackActivity == nil {
+            playbackActivity = ProcessInfo.processInfo.beginActivity(
+                options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled],
+                reason: "Bili.Swift video playback"
+            )
+        } else if !playing, let playbackActivity {
+            ProcessInfo.processInfo.endActivity(playbackActivity)
+            self.playbackActivity = nil
+        }
+    }
+
+    deinit {
+        if let playbackActivity { ProcessInfo.processInfo.endActivity(playbackActivity) }
+    }
 
     func attach(_ owner: DetailModel) {
         if model !== owner { clear() }
@@ -129,8 +152,9 @@ final class NowPlaying: ObservableObject {
     // macOS advances elapsed time at the published rate. Republish on changes,
     // jumps and periodic corrections, not for every frame delivered by mpv.
     func update(force: Bool = false) {
-        guard !metadata.isEmpty, let engine = live?.player?.engine ?? model?.player.engine else { return }
-        guard engine.lastError == nil, engine.isFileLoaded else { clear(); return }
+        guard !metadata.isEmpty else { return }
+        guard let engine = live?.player?.engine ?? model?.player.engine,
+              engine.lastError == nil, engine.isFileLoaded else { clear(); return }
         let duration = engine.duration.isFinite ? max(0, engine.duration) : 0
         let current = State(paused: engine.isPaused, buffering: engine.isBuffering,
                             finished: engine.isFinished, speed: model?.speed ?? 1, duration: live == nil ? duration : 0)
@@ -159,31 +183,42 @@ final class NowPlaying: ObservableObject {
     }
 
     func perform(_ action: Action) {
-        if let live, let engine = live.player?.engine, state != nil {
+        guard state != nil else { return }
+        revealControls.send()
+        if let live, let engine = live.player?.engine {
             switch action {
             case .play: engine.play()
             case .pause: engine.pause()
             case .toggle: engine.togglePause()
+            case .volume(let up): live.stepVolume(up: up)
+            case .mute: live.toggleMute()
+            case .danmaku: live.showDanmaku.toggle()
             default: break
             }
             return
         }
-        guard let model, state != nil, !model.loadingStream else { return }
+        guard let model, !model.loadingStream else { return }
         let engine = model.player.engine
+        func seek(to seconds: Double) {
+            guard seconds.isFinite, engine.duration > 0 else { return }
+            engine.seek(to: min(engine.duration, max(0, seconds)))
+        }
         switch action {
-        case .play:
+        case .play,
+             .toggle where engine.isFinished:
             if engine.isFinished { engine.seek(to: 0) }
             engine.play()
         case .pause: engine.pause()
-        case .toggle: perform(engine.isPaused || engine.isFinished ? .play : .pause)
-        case .position(let seconds):
-            guard seconds.isFinite, engine.duration > 0 else { return }
-            engine.seek(to: min(engine.duration, max(0, seconds)))
-        case .skip(let seconds): perform(.position(engine.timePos + seconds))
+        case .toggle: engine.togglePause()
+        case .position(let seconds): seek(to: seconds)
+        case .skip(let seconds): seek(to: engine.timePos + seconds)
         case .speed(let rate):
             guard Preferences.rates.contains(rate) else { return }
             model.setRate(rate)
         case .part(let step): model.navigatePage(offset: step)
+        case .volume(let up): model.stepVolume(up: up)
+        case .mute: model.toggleMute()
+        case .danmaku: model.toggleDanmaku()
         }
     }
 

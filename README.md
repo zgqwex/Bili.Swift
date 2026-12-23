@@ -6,7 +6,7 @@
 
 我想在 Mac 上用 [Richasy 的哔哩助理](https://github.com/Richasy/Bili.Copilot)，于是自己动手做了这个非官方 Mac 版。
 
-[**下载 v0.1.0（DMG）**](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.0/BiliSwift-0.1.0-macOS-universal.dmg)　`macOS 14+`　`Apple Silicon`　`Intel`
+[**下载 v0.1.1（DMG）**](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.1/BiliSwift-0.1.1-macOS-universal.dmg)　`macOS 14+`　`Apple Silicon`　`Intel`
 
 <a href="#为什么要折腾这个">写在前面</a> ·
 <a href="#平台规则与版权">平台规则与版权</a> ·
@@ -67,7 +67,7 @@ Bili.Swift 是我个人维护的第三方客户端，与哔哩哔哩官方没有
 
 ## 安装
 
-1. 下载并双击打开 [BiliSwift-0.1.0-macOS-universal.dmg](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.0/BiliSwift-0.1.0-macOS-universal.dmg)。如果旧版正在运行，请先按 **⌘Q** 退出。
+1. 下载并双击打开 [BiliSwift-0.1.1-macOS-universal.dmg](https://github.com/zgqwex/Bili.Swift/releases/download/v0.1.1/BiliSwift-0.1.1-macOS-universal.dmg)。如果旧版正在运行，请先按 **⌘Q** 退出。
 2. 在弹出的窗口中，将左侧的 **BiliSwift** 拖到右侧的 **Applications（应用程序）** 文件夹。
 3. 复制完成后，推出“哔哩助理”磁盘映像，从“应用程序”打开哔哩助理。可以先用游客模式浏览，也可以用哔哩哔哩手机客户端扫码登录。
 
@@ -77,10 +77,10 @@ Bili.Swift 是我个人维护的第三方客户端，与哔哩哔哩官方没有
 <details>
 <summary>核对下载文件的 SHA-256</summary>
 
-从 [v0.1.0 发布页](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.0)下载同名的 `.dmg.sha256` 文件，放在 DMG 所在目录。在该目录打开终端，运行以下命令，输出 `OK` 表示文件与发布时一致。
+从 [v0.1.1 发布页](https://github.com/zgqwex/Bili.Swift/releases/tag/v0.1.1)下载同名的 `.dmg.sha256` 文件，放在 DMG 所在目录。在该目录打开终端，运行以下命令，输出 `OK` 表示文件与发布时一致。
 
 ```sh
-shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
+shasum -a 256 -c BiliSwift-0.1.1-macOS-universal.dmg.sha256
 ```
 
 </details>
@@ -103,7 +103,7 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
 
 - **搜索**　按 **⌘F** 输入关键词，或直接粘贴 BV 号、视频链接和直播间链接。
 - **首页**　看完视频回来，刚才那排推荐还在原处。想换一批时按 **⌘R**。
-- **播放**　双击画面进入视频全屏。想保留评论和导航，可以使用页面全屏。拖动进度条会预览落点，有分章时可点进度条旁的“章节”直接跳转。
+- **播放**　单击画面收起或显示控制条，双击进入视频全屏。播放时控制条会自动隐藏，动一下鼠标就能唤回。拖动进度条会预览落点，有分章时可点进度条旁的“章节”直接跳转。
 - **互动**　在播放器下方查看简介和播放数据，点头像或昵称进入 UP 主主页。单击点赞或取消点赞，按住点赞约 0.8 秒会弹出三连确认框，确认后才投币。
 - **续播**　登录后可从观看历史继续上次的分集。游客进度保存在本机。右键视频卡片可选择无痕播放。
 
@@ -129,11 +129,14 @@ shasum -a 256 -c BiliSwift-0.1.0-macOS-universal.dmg.sha256
 | 推荐、收藏、稍后再看、历史 | ⌘1 至 ⌘4 |
 | 动态、直播、消息 | ⌘5 至 ⌘7 |
 | 播放或暂停 | 空格 |
-| 快退、快进 | ⌥⌘←、⌥⌘→ |
+| 快退、快进 | ←、→ 或 ⌥⌘←、⌥⌘→ |
 | 调整音量 | ↑、↓ |
+| 静音或恢复 | M 或 ⇧⌘M |
 | 上一章、下一章 | ⇧⌘←、⇧⌘→ |
-| 切换弹幕、截图 | ⇧⌘D、⇧⌘S |
-| 页面全屏、视频全屏 | ⌃⌘F、⇧⌘F |
+| 切换弹幕 | D 或 ⇧⌘D |
+| 截图 | ⇧⌘S |
+| 视频全屏 | F 或 ⇧⌘F，按 Esc 退出 |
+| 页面全屏 | ⌃⌘F |
 | 打开设置 | ⌘, |
 
 最小化窗口后可以继续听，用媒体键控制播放。默认情况下，关闭窗口会停止播放，应用留在 Dock。点 Dock 图标或按 **⌘N** 可重新打开主窗口。更多选项见[使用与开发指南](docs/guide.md)。

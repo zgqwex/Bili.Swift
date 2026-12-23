@@ -60,6 +60,7 @@ struct DiscussionView: View {
             HStack(alignment: .bottom) {
                 TextField(root == nil ? "发表评论…" : "回复楼主…", text: $text, axis: .vertical)
                     .lineLimit(1...5).focused($focus).disabled(sending)
+                    .background { if focus { EditingBoundary { focus = false } } }
                 Button(sending ? "发送中" : "发送") { send() }
                     .disabled(sending || loading || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

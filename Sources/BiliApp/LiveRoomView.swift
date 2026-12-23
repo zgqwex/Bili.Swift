@@ -158,6 +158,7 @@ private struct LiveSurface<E: PlaybackEngine>: View {
         .onChange(of: model.loading) { reveal() }
         .onChange(of: app.videoFullScreen) { reveal() }
         .onChange(of: engine.isPaused) { reveal() }
+        .onReceive(app.nowPlaying.revealControls) { reveal() }
         .onContinuousHover { phase in if case .active = phase { reveal() } }
         .onDisappear { hide?.cancel() }
     }
@@ -175,7 +176,7 @@ private struct LiveSurface<E: PlaybackEngine>: View {
         HStack(spacing: 10) {
             Button { engine.togglePause() } label: {
                 Image(systemName: engine.isPaused ? "play.fill" : "pause.fill").frame(width: 26)
-            }.help(engine.isPaused ? "继续播放" : "暂停")
+            }.help(engine.isPaused ? "继续播放（空格）" : "暂停（空格）")
             HStack(spacing: 6) {
                 Circle().fill(engine.isPaused ? Color.gray : Theme.accentPink).frame(width: 8, height: 8)
                 Text(engine.isPaused ? "已暂停" : "直播中").font(.headline)
@@ -185,7 +186,7 @@ private struct LiveSurface<E: PlaybackEngine>: View {
             Button { model.showDanmaku.toggle() } label: {
                 Text("弹").bold().foregroundStyle(model.showDanmaku ? .white : Color.cyan)
                     .frame(width: 30, height: 30).background(Color.cyan.opacity(model.showDanmaku ? 0.8 : 0.18), in: Circle())
-            }.help(model.showDanmaku ? "关闭直播弹幕" : "开启直播弹幕")
+            }.help(model.showDanmaku ? "关闭直播弹幕（D）" : "开启直播弹幕（D）")
             Spacer(minLength: 0)
             if let note = model.note { Text(note).font(.caption).lineLimit(1).layoutPriority(-1) }
             if let stream = model.stream {
@@ -206,7 +207,7 @@ private struct LiveSurface<E: PlaybackEngine>: View {
                                 .background(.cyan, in: Circle()).offset(x: 5, y: -4)
                         }
                     }
-            }.help(model.muted ? "取消静音" : "静音")
+            }.help(model.muted ? "取消静音（M）" : "静音（M）")
             PlayerSlider(kind: .volume, value: model.actualVolume, maximum: 100, active: $dragging,
                          showHint: model.volumeHint, apply: model.changeVolume).frame(width: 92)
             if !app.videoFullScreen {
@@ -216,7 +217,7 @@ private struct LiveSurface<E: PlaybackEngine>: View {
             }
             Button { app.toggleVideoFullScreen(in: app.mainWindow) } label: {
                 Image(systemName: app.videoFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-            }.help(app.videoFullScreen ? "退出视频全屏" : "视频全屏")
+            }.help(app.videoFullScreen ? "退出视频全屏（Esc 或 F）" : "视频全屏（F 或双击画面）")
         }
         .buttonStyle(.plain).foregroundStyle(.white).environment(\.colorScheme, .dark)
         .padding(.horizontal, 18).padding(.bottom, 16).padding(.top, 42)

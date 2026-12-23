@@ -22,9 +22,11 @@ struct PlayerContainerView: View {
 private struct PlaybackSurface<E: PlaybackEngine>: View {
     @EnvironmentObject private var app: AppModel
     @State private var accelerating = false
+    @State private var heldForSpeed = false
     @State private var extrasPresented = false
+    @State private var optionsPresented = false
     @State private var controlsVisible = true
-    @State private var pointerInControls = false
+    @State private var lastPointer: CGPoint?
     @State private var sliderActive = false
     @State private var controlsHeight: CGFloat = 80
     @State private var hideControls: Task<Void, Never>?
@@ -37,19 +39,27 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
         !model.loadingStream && engine.isFileLoaded && engine.lastError == nil && model.errorMessage == nil
     }
 
-    private var showControls: Bool {
-        ready && (!app.videoFullScreen || controlsVisible || extrasPresented || app.danmakuFocused || model.volumeHint != nil || engine.isPaused || engine.isFinished)
+    private var interacting: Bool {
+        extrasPresented || optionsPresented || sliderActive || app.danmakuFocused
     }
+
+    private var showControls: Bool { ready && (controlsVisible || interacting) }
+    private var autoHide: Bool { ready && !engine.isPaused && !engine.isFinished && !interacting }
 
     private func revealControls() {
         hideControls?.cancel()
         controlsVisible = true
-        guard app.videoFullScreen, !pointerInControls, !sliderActive, !engine.isPaused else { return }
+        guard autoHide else { return }
         hideControls = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(2400))
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.18)) { controlsVisible = false }
+            dismissControls()
         }
+    }
+
+    private func dismissControls() {
+        hideControls?.cancel()
+        withAnimation(.easeOut(duration: 0.18)) { controlsVisible = false }
     }
 
     var body: some View {
@@ -57,10 +67,14 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
             MPVPlayerSurface(session: model.player)
             if ready {
                 Color.clear.contentShape(Rectangle())
-                    .background(PlayerGestures(model: model, accelerating: $accelerating,
-                                               disabled: app.showSettings || extrasPresented,
+                    .background(PlayerGestures(model: model, accelerating: $accelerating, heldForSpeed: $heldForSpeed,
+                                               disabled: app.showSettings || interacting,
                                                controlsHeight: controlsHeight))
                     .onTapGesture(count: 2) { app.toggleVideoFullScreen(in: model.player.videoView.window) }
+                    .onTapGesture {
+                        guard !interacting, !heldForSpeed else { return }
+                        if controlsVisible { dismissControls() } else { revealControls() }
+                    }
             }
             if model.isDanmakuVisible && !engine.isFinished {
                 GeometryReader { proxy in
@@ -106,16 +120,11 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
                 HStack {
                     Spacer()
                     PlayerExtras(model: model, presented: $extrasPresented)
-                        .onHover { pointerInControls = $0; revealControls() }
                 }.padding(10)
                 Spacer()
                 // Keep popovers in the window's appearance. Only sliders over video need dark styling.
-                PlayerControlsView(engine: engine, model: model, sliderActive: $sliderActive)
+                PlayerControlsView(engine: engine, model: model, sliderActive: $sliderActive, optionsPresented: $optionsPresented)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
-                    .onHover { inside in
-                        pointerInControls = inside
-                        revealControls()
-                    }
             }
             .opacity(showControls ? 1 : 0)
             .allowsHitTesting(showControls)
@@ -128,14 +137,19 @@ private struct PlaybackSurface<E: PlaybackEngine>: View {
         }
         .clipped()
         .onContinuousHover { phase in
-            if app.videoFullScreen, case .active = phase { revealControls() }
+            switch phase {
+            case .active(let point):
+                // Layout updates and disappearing overlays are not pointer movement.
+                guard point != lastPointer else { return }
+                lastPointer = point
+                revealControls()
+            case .ended: lastPointer = nil
+            }
         }
-        .onChange(of: app.videoFullScreen, initial: true) { _, _ in
-            pointerInControls = false
-            revealControls()
-        }
-        .onChange(of: sliderActive) { _, _ in revealControls() }
-        .onChange(of: engine.isPaused) { _, _ in revealControls() }
+        .onChange(of: autoHide, initial: true) { revealControls() }
+        .onChange(of: app.videoFullScreen) { revealControls() }
+        .onChange(of: model.volumeHint) { if model.volumeHint != nil { revealControls() } }
+        .onReceive(model.nowPlaying.revealControls) { revealControls() }
         .onDisappear { hideControls?.cancel() }
         .onChange(of: engine.isFinished) { _, finished in
             if finished { Task { await model.playNextPartIfNeeded(nextPart: nextPart) } }
@@ -177,10 +191,13 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
     @ObservedObject var model: DetailModel
 
     @Binding var sliderActive: Bool
+    @Binding var optionsPresented: Bool
     @AppStorage("BiliSwift.dmOpacity") private var dmOpacity = 0.9
     @AppStorage("BiliSwift.dmScale") private var dmScale = 1.0
     @State private var showOptions = false
     @State private var showVolume = false
+    @State private var showChapters = false
+    @State private var choosing = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -193,7 +210,7 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                     .fixedSize().frame(minWidth: 44, alignment: .leading)
 
                 if !model.chapters.isEmpty {
-                    PlayerChapterButton(model: model)
+                    PlayerChapterButton(model: model, showing: $showChapters)
                 }
                 PlayerSlider(kind: .position, value: engine.timePos, maximum: engine.duration,
                              active: $sliderActive, chapters: model.chapters, apply: engine.seek(to:))
@@ -220,6 +237,7 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                             .background(.white.opacity(0.14), in: Circle())
                     }
                     .buttonStyle(.plain)
+                    .help(engine.isPaused || engine.isFinished ? "播放（空格）" : "暂停（空格）")
 
                     if (model.detail?.pages.count ?? 0) > 1 || model.activeQueue != nil {
                         controlIcon("backward.end.alt") { model.navigatePage(offset: -1) }.disabled(!model.canNavigate(-1))
@@ -239,7 +257,7 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                             )
                     }
                     .buttonStyle(.plain)
-                    .help(model.isDanmakuVisible ? "关闭弹幕" : "打开弹幕")
+                    .help(model.isDanmakuVisible ? "关闭弹幕（D）" : "打开弹幕（D）")
 
                     controlIcon("slider.horizontal.3") { showOptions.toggle() }
                         .help("弹幕设置")
@@ -252,7 +270,8 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                     if let info = model.playInfo, !info.qualities.isEmpty {
                         PlayerChoiceButton(name: "画质", title: model.currentQuality,
                                            options: info.qualities.map(\.label),
-                                           restriction: { info.qualities[$0].restriction }) { index in
+                                           restriction: { info.qualities[$0].restriction },
+                                           onPresent: { choosing = $0 }) { index in
                             let id = info.qualities[index].id
                             Task { await model.selectQuality(id) }
                         }
@@ -260,7 +279,7 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
 
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 7) {
-                            Button { model.toggleMute() } label: { speaker }.buttonStyle(.plain).help("静音或恢复原音量")
+                            Button { model.toggleMute() } label: { speaker }.buttonStyle(.plain).help("静音或恢复原音量（M）")
                             volumeSlider.frame(width: 76).environment(\.colorScheme, .dark)
                         }.fixedSize()
                         Button { showVolume.toggle() } label: {
@@ -283,7 +302,8 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                         }
                     }
                     PlayerChoiceButton(name: "倍速", title: String(format: "%g×", model.speed),
-                                       options: Preferences.rates.map { String(format: "%g×", $0) }) { index in
+                                       options: Preferences.rates.map { String(format: "%g×", $0) },
+                                       onPresent: { choosing = $0 }) { index in
                         model.setRate(Preferences.rates[index])
                     }
 
@@ -297,10 +317,13 @@ private struct PlayerControlsView<E: PlaybackEngine>: View {
                     controlIcon(app.videoFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                         app.toggleVideoFullScreen(in: model.player.videoView.window)
                     }
-                        .help(app.videoFullScreen ? "退出视频全屏（Esc）" : "视频全屏（双击画面）")
+                        .help(app.videoFullScreen ? "退出视频全屏（Esc 或 F）" : "视频全屏（F 或双击画面）")
                         .accessibilityLabel(app.videoFullScreen ? "退出视频全屏" : "视频全屏")
                 }
             }
+        }
+        .onChange(of: showOptions || showVolume || showChapters || choosing) { _, open in
+            optionsPresented = open
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
